@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Déploiement Proof of Luck</title>
+  <script defer src="/deploy.js"></script>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #100e19; color: #faf4ff; }
+    main { max-width: 39rem; margin: 4rem auto; padding: 1.6rem; border: 1px solid #55425c; border-radius: 1.25rem; background: #1b1726; }
+    h1 { margin: 0 0 1rem; font-size: clamp(1.7rem, 3.8vw, 2.5rem); }
+    h2 { font-size: 1.2rem; }
+    p { line-height: 1.55; }
+    section { border-block: 1px solid #55425c; padding: 1rem 0; margin: 1.25rem 0; }
+    button { font: inherit; font-weight: 650; color: #1b1326; background: #f3addf; border: 0; border-radius: .6rem; padding: .65rem .95rem; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    #wallet, #detail, #status, #proofs { overflow-wrap: anywhere; }
+    #wallet, #status { color: #ded0e5; }
+    #proofs { padding-left: 1.2rem; }
+    #proofs li { margin-block: .4rem; }
+    a { color: #9deeea; }
+    body { padding-inline: .75rem; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #9deeea; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Déploiement Proof of Luck</h1>
+    <p>Réseau <strong>Ethereum Sepolia</strong>. Vérifie chaque demande dans MetaMask, puis attends sa confirmation avant de continuer.</p>
+    <p id="wallet">Lecture du compte de déploiement…</p>
+    <button id="connect" type="button">Connecter MetaMask</button>
+    <section aria-labelledby="title">
+      <p id="count"></p>
+      <h2 id="title">Chargement…</h2>
+      <p id="detail"></p>
+      <button id="sign" type="button" disabled>Ouvrir MetaMask</button>
+      <p id="status" role="status"></p>
+    </section>
+    <ul id="proofs" aria-label="Transactions confirmées"></ul>
+  </main>
+</body>
+</html>

@@ -2,6 +2,10 @@ node_modules/
 .next/
 out/
 coverage/
+backend/artifacts/
+backend/cache/
+backend/types/
+backend/ignition/deployments/
 *.tsbuildinfo
 .vercel/
 .env*

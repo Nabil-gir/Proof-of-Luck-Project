@@ -1,4 +1,3 @@
-// Le fournisseur de données du jeu sera raccordé à l'ABI issue de la compilation.
 // Un identifiant de requête est nécessaire avant d'afficher l'attente de Chainlink.
 export type RoundState =
   | { phase: "unavailable" | "idle" | "signature" | "rejected" }
@@ -7,7 +6,7 @@ export type RoundState =
   | { phase: "settled"; requestId: bigint; payoutLuck: bigint }
   | { phase: "failed"; message: string };
 
-export function roundStatus(state: RoundState) {
+export function roundStatus(state: RoundState, local = false) {
   switch (state.phase) {
     case "unavailable":
       return { busy: false, text: "Contrat de jeu non raccordé." };
@@ -23,7 +22,7 @@ export function roundStatus(state: RoundState) {
     case "awaitingVrf":
       return {
         busy: true,
-        text: `Requête VRF n° ${state.requestId}. En attente du résultat Chainlink.`,
+        text: `Requête VRF n° ${state.requestId}. ${local ? "En attente du VRF simulé sur Hardhat." : "En attente du résultat Chainlink."}`,
       };
     case "awaitingSettlement":
       return {

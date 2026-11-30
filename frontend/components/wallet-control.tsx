@@ -6,7 +6,7 @@ import {
   useConnectModal,
 } from "@rainbow-me/rainbowkit";
 import { Wallet } from "lucide-react";
-import { sepolia } from "wagmi/chains";
+import { gameChain, gameNetworkLabel } from "@/lib/game-config";
 import { useLuckWallet } from "./wallet-provider";
 
 export function WalletControl() {
@@ -14,7 +14,7 @@ export function WalletControl() {
   const { openConnectModal } = useConnectModal();
   const { openAccountModal } = useAccountModal();
   const { openChainModal } = useChainModal();
-  const wrongChain = connected && chainId !== sepolia.id;
+  const wrongChain = connected && chainId !== gameChain.id;
   const action = wrongChain
     ? openChainModal
     : connected
@@ -26,7 +26,7 @@ export function WalletControl() {
       activity === "Changement de réseau"
         ? "Réseau en cours…"
         : `${activity ?? "Connexion"}…`;
-  } else if (wrongChain) label = "Passer sur Sepolia";
+  } else if (wrongChain) label = `Passer sur ${gameNetworkLabel}`;
   else if (connected && address)
     label = `${address.slice(0, 6)}…${address.slice(-4)}`;
 

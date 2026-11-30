@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@rainbow-me/rainbowkit/styles.css";
 import "./globals.css";
 import { WalletProvider } from "@/components/wallet-provider";
+import { GameProvider } from "@/components/game-provider";
 
 export const metadata: Metadata = {
   title: "Proof of Luck · Arcade Sepolia",
@@ -14,7 +15,9 @@ export default function RootLayout({
   return (
     <html lang="fr">
       <body>
-        <WalletProvider>{children}</WalletProvider>
+        <WalletProvider>
+          <GameProvider>{children}</GameProvider>
+        </WalletProvider>
       </body>
     </html>
   );

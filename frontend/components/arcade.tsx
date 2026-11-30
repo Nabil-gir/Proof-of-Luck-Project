@@ -19,7 +19,6 @@ import {
   Info,
   Layers3,
   ListOrdered,
-  LockKeyhole,
   RadioTower,
   ShieldCheck,
   Ticket,
@@ -27,9 +26,12 @@ import {
   Wallet,
 } from "lucide-react";
 import { WalletControl } from "./wallet-control";
+import { useGame } from "./game-provider";
 import { useLuckWallet } from "./wallet-provider";
 import { Button } from "./ui/button";
-import { payouts, roundStatus, type RoundState } from "@/lib/round";
+import { gameNetworkLabel, isLocalGame, transactionLink } from "@/lib/game-config";
+import { formatLuck, stake } from "@/lib/game";
+import { payouts, roundStatus } from "@/lib/round";
 
 type View = "game" | "journal" | "rules";
 const links = [
@@ -38,6 +40,7 @@ const links = [
   { view: "rules", href: "/regles", name: "Règles", icon: BookOpen },
 ] as const;
 const number = new Intl.NumberFormat("fr-FR");
+const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 
 function Header({ view }: { view: View }) {
   const { busy } = useLuckWallet();
@@ -64,7 +67,7 @@ function Header({ view }: { view: View }) {
         </nav>
         <div className="top-actions">
           <span className="network" title="Réseau prévu pour le jeu">
-            <Diamond size={14} /> Sepolia
+            <Diamond size={14} /> {gameNetworkLabel}
           </span>
           <div className="wallet-wrap light-outline" data-busy={busy}>
             <WalletControl />
@@ -75,28 +78,37 @@ function Header({ view }: { view: View }) {
   );
 }
 
-function Roulette({ state }: { state: RoundState }) {
-  const status = roundStatus(state);
+function Roulette() {
+  const { round, activity, canPlay, playAction, player, execute } = useGame();
+  const transaction = activity?.action === "play" || activity?.action === "approve" ? activity : undefined;
+  const active = transaction?.phase === "signature" || transaction?.phase === "broadcast";
+  const status = roundStatus(round, isLocalGame);
+  const message =
+    transaction && (active || transaction.phase === "rejected" || transaction.phase === "failed")
+      ? transaction.message
+      : round.phase === "idle" && player && player.balance < stake
+        ? "Il faut 10 LUCK pour jouer. Le faucet crédite 100 LUCK."
+        : status.text;
   return (
     <section
       className="game-card card light-outline"
-      data-busy={status.busy}
+      data-busy={active || status.busy}
       aria-labelledby="roulette-title"
     >
       <div className="scene">
         <div className="scene-copy">
           <span className="vrf-tag">
             <Hexagon size={14} strokeWidth={2.5} />
-            Chainlink VRF
+            {isLocalGame ? "VRF simulé · Hardhat" : "Chainlink VRF"}
           </span>
           <h2 id="roulette-title">
             Roulette<span>LUCK</span>
           </h2>
           <span className="scene-caption">9 multiplicateurs · Jusqu’à ×36</span>
         </div>
-        {state.phase === "settled" && (
-          <output className="wheel-result">
-            {state.payoutLuck.toString()} LUCK
+        {round.phase === "settled" && !active && (
+          <output className="wheel-result" key={round.requestId.toString()}>
+            ×{number.format(Number(round.payoutLuck) / 10)} · {round.payoutLuck.toString()} LUCK
           </output>
         )}
       </div>
@@ -112,37 +124,28 @@ function Roulette({ state }: { state: RoundState }) {
             </p>
           </div>
         </div>
-        <Button className="bet-button" disabled aria-describedby="round-status">
-          <LockKeyhole size={15} />
-          Miser 10 LUCK
+        <Button className="bet-button" disabled={!canPlay} onClick={() => void execute(playAction)} aria-describedby="round-status">
+          <Ticket size={15} />
+          {player && playAction === "approve" ? "Approuver 10 LUCK" : "Miser 10 LUCK"}
         </Button>
       </div>
       <div id="round-status" className="game-status" role="status">
         <Info size={15} />
-        {status.text}
-        {state.phase === "broadcast" && (
-          <a
-            href={`https://sepolia.etherscan.io/tx/${state.transactionHash}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Voir la transaction
-          </a>
-        )}
+        {message}
       </div>
     </section>
   );
 }
 
 function Balance() {
-  const { connected, chainId } = useLuckWallet();
-  const message = !connected
-    ? "Wallet déconnecté"
-    : chainId === 11155111
-      ? "Lecture LUCK indisponible"
-      : "Réseau à changer";
+  const { connected } = useLuckWallet();
+  const { player, activity, availability, round, canWithdraw, execute } = useGame();
+  const withdrawal = activity?.action === "withdraw" ? activity : undefined;
+  const message = withdrawal?.message ?? (round.phase === "unavailable"
+    ? connected ? "Lecture LUCK indisponible" : "Wallet déconnecté"
+    : availability ?? `Solde lu sur ${gameNetworkLabel}`);
   return (
-    <section className="card balance side-card">
+    <section className="card balance side-card light-outline" data-busy={withdrawal?.phase === "signature" || withdrawal?.phase === "broadcast"}>
       <div className="section-title">
         <span className="icon-tile violet">
           <Wallet />
@@ -153,24 +156,26 @@ function Balance() {
         <div>
           <p className="muted small">Solde disponible</p>
           <p className="amount">
-            — <span>LUCK</span>
+            {formatLuck(player?.balance)} <span>LUCK</span>
           </p>
         </div>
         <span className="luck-coin" aria-hidden="true">
           <Clover />
         </span>
       </div>
-      <div className="balance-status">
+      <div className="balance-status" role="status">
         <span className="status-dot" />
         {message}
       </div>
       <div className="credit">
         <span>Gains à retirer</span>
-        <strong>— LUCK</strong>
+        <strong>{formatLuck(player?.credit)} LUCK</strong>
         <button
-          disabled
-          aria-label="Retrait indisponible, contrat de jeu non raccordé"
-          title="Contrat de jeu non raccordé"
+          type="button"
+          disabled={!canWithdraw}
+          aria-label="Retirer les gains"
+          title="Retirer les gains crédités"
+          onClick={() => void execute("withdraw")}
         >
           <ArrowDownToLine size={15} />
         </button>
@@ -180,8 +185,15 @@ function Balance() {
 }
 
 function Faucet() {
+  const { player, activity, availability, round, canClaim, faucetEmpty, execute } = useGame();
+  const claim = activity?.action === "claim" ? activity : undefined;
+  const message = claim?.message ?? (round.phase === "unavailable" ? "Faucet non raccordé." : availability) ?? (faucetEmpty
+    ? "Le plafond de jetons a été atteint."
+    : player && player.timestamp < player.nextClaimAt
+      ? `Prochaine réclamation le ${date.format(Number(player.nextClaimAt) * 1000)}.`
+      : "Réclamation disponible.");
   return (
-    <section className="card faucet side-card">
+    <section className="card faucet side-card light-outline" data-busy={claim?.phase === "signature" || claim?.phase === "broadcast"}>
       <div className="section-title">
         <span className="icon-tile cyan">
           <Droplets />
@@ -193,14 +205,15 @@ function Faucet() {
       </p>
       <Button
         className="faucet-button"
-        disabled
+        disabled={!canClaim}
+        onClick={() => void execute("claim")}
         aria-describedby="faucet-status"
       >
         <Droplets size={16} />
         Réclamer 100 LUCK
       </Button>
-      <p id="faucet-status" className="fine">
-        Faucet non raccordé.
+      <p id="faucet-status" className="fine" role="status">
+        {message}
       </p>
     </section>
   );
@@ -240,7 +253,20 @@ function Journal({ full = false }: { full?: boolean }) {
                 ) : (
                   <Activity size={16} />
                 )}
-                <span>{entry.message}</span>
+                <span>
+                  {entry.message}
+                  {entry.transactionHash && (
+                    transactionLink(entry.transactionHash) ? (
+                      <a className="entry-proof" href={transactionLink(entry.transactionHash)} target="_blank" rel="noreferrer">
+                        Transaction <ArrowUpRight size={13} />
+                      </a>
+                    ) : (
+                      <code className="entry-proof" title={entry.transactionHash}>
+                        {entry.transactionHash.slice(0, 10)}…{entry.transactionHash.slice(-6)}
+                      </code>
+                    )
+                  )}
+                </span>
                 <small>{entry.time}</small>
               </li>
             ))}
@@ -375,7 +401,9 @@ export function Arcade({ view }: { view: View }) {
         : "Règles du jeu";
   const description =
     view === "game"
-      ? "La roulette à multiplicateurs sur Ethereum Sepolia."
+      ? isLocalGame
+        ? "Démonstration sur Hardhat avec VRF simulé."
+        : "La roulette à multiplicateurs sur Ethereum Sepolia."
       : view === "journal"
         ? "Retrouve les actions observées depuis l’ouverture de cette session."
         : "Les mises, les probabilités et les gains de Proof of Luck.";
@@ -407,7 +435,7 @@ export function Arcade({ view }: { view: View }) {
         {view === "game" ? (
           <>
             <div className="upper-grid">
-              <Roulette state={{ phase: "unavailable" }} />
+              <Roulette />
               <aside>
                 <Balance />
                 <Faucet />

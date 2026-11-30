@@ -1,7 +1,8 @@
 # Proof of Luck — Cahier des charges consolidé
 
 **Version documentaire : 28 novembre 2026**  
-**Statut :** décisions prises lors des échanges préparatoires ; le code, les tests et le déploiement restent à réaliser.  
+**Statut** — Règles validées lors des échanges préparatoires. Le [README](../README.md) décrit le code, les tests et la démonstration locale.
+
 **Contexte :** projet de soutenance blockchain Alyra sur le testnet Ethereum Sepolia. Sujet accueilli favorablement par le formateur, avec réserves sur la solvabilité et le cadre juridique. L'acceptation formelle au regard du référentiel exact doit être confirmée par Alyra (RS6515/RS7746 selon la promotion).
 
 ## A. Objectif et intérêt de la blockchain

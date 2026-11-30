@@ -33,13 +33,15 @@ import {
   WagmiProvider,
 } from "wagmi";
 import { getAccount, watchAccount } from "wagmi/actions";
-import { sepolia } from "wagmi/chains";
+import { hardhat, sepolia } from "wagmi/chains";
+import { gameChain, gameNetworkLabel, localRpc, sepoliaRpc } from "@/lib/game-config";
 
 type WalletEntry = {
   id: number;
   message: string;
   time: string;
   tone: "info" | "success" | "error";
+  transactionHash?: string;
 };
 
 interface WalletSession {
@@ -49,6 +51,7 @@ interface WalletSession {
   busy: boolean;
   activity?: string;
   entries: WalletEntry[];
+  record: (message: string, tone: WalletEntry["tone"], transactionHash?: string) => void;
 }
 
 const WalletContext = createContext<WalletSession | null>(null);
@@ -85,9 +88,9 @@ function createWalletConfig() {
     { appName: "Proof of Luck", projectId },
   );
   return createConfig({
-    chains: [sepolia],
+    chains: [gameChain],
     connectors,
-    transports: { [sepolia.id]: http() },
+    transports: { [sepolia.id]: http(sepoliaRpc), [hardhat.id]: http(localRpc) },
     ssr: true,
   });
 }
@@ -99,10 +102,10 @@ function walletOperation(key: unknown) {
   return undefined;
 }
 
-function isWalletRefusal(error: unknown): boolean {
+export function isWalletRefusal(error: unknown): boolean {
   const visited = new Set<object>();
   while (error && typeof error === "object" && !visited.has(error)) {
-    if ("code" in error && error.code === 4001) return true;
+    if ("code" in error && (error.code === 4001 || error.code === "ACTION_REJECTED")) return true;
     if ("name" in error && error.name === "UserRejectedRequestError")
       return true;
     visited.add(error);
@@ -129,11 +132,12 @@ function WalletEvents({ children }: { children: ReactNode }) {
   const previous = useRef<{ address: string; chainId: number } | null>(null);
   const selectorWasOpen = useRef(false);
 
-  const record = useCallback((message: string, tone: WalletEntry["tone"]) => {
+  const record = useCallback((message: string, tone: WalletEntry["tone"], transactionHash?: string) => {
     const entry = {
       id: ++nextId.current,
       message,
       tone,
+      transactionHash,
       time: clock.format(new Date()),
     };
     setEntries((history) => [entry, ...history].slice(0, 60));
@@ -159,11 +163,11 @@ function WalletEvents({ children }: { children: ReactNode }) {
         record(`${label} · ${current.address}`, "success");
       }
       if (last?.chainId !== current.chainId) {
-        const supported = current.chainId === sepolia.id;
+        const supported = current.chainId === gameChain.id;
         record(
           supported
-            ? "Réseau Sepolia confirmé par le portefeuille."
-            : `Réseau ${current.chainId} détecté. Sélectionne Sepolia.`,
+            ? `Réseau ${gameNetworkLabel} confirmé par le portefeuille.`
+            : `Réseau ${current.chainId} détecté. Sélectionne ${gameNetworkLabel}.`,
           supported ? "success" : "error",
         );
       }
@@ -204,6 +208,7 @@ function WalletEvents({ children }: { children: ReactNode }) {
           pending.at(-1) ??
           (account.isReconnecting ? "Reconnexion" : undefined),
         entries,
+        record,
       }}
     >
       {children}
@@ -217,7 +222,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider initialChain={sepolia} locale="fr-FR" theme={theme}>
+        <RainbowKitProvider initialChain={gameChain} locale="fr-FR" theme={theme}>
           <WalletEvents>{children}</WalletEvents>
         </RainbowKitProvider>
       </QueryClientProvider>
