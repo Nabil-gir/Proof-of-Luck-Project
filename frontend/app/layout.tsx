@@ -1,0 +1,21 @@
+import type { Metadata } from "next";
+import "@rainbow-me/rainbowkit/styles.css";
+import "./globals.css";
+import { WalletProvider } from "@/components/wallet-provider";
+
+export const metadata: Metadata = {
+  title: "Proof of Luck · Arcade Sepolia",
+  description: "La roulette à multiplicateurs en LUCK sur Ethereum Sepolia.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="fr">
+      <body>
+        <WalletProvider>{children}</WalletProvider>
+      </body>
+    </html>
+  );
+}

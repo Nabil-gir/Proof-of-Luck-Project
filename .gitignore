@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.vercel/
+.env*
+!.env.example
+*.pem
+*.key
+*.log
+.qa/
+test-results/
+playwright-report/
