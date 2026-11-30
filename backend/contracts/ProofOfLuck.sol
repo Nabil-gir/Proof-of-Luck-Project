@@ -16,7 +16,7 @@ contract ProofOfLuck is ReentrancyGuard {
     uint256 public constant MAX_PAYOUT = 360 ether;
     uint256 public constant MAX_PENDING = 10;
     uint16 public constant REQUEST_CONFIRMATIONS = 5;
-    uint32 public constant CALLBACK_GAS_LIMIT = 150_000;
+    uint32 public constant CALLBACK_GAS_LIMIT = 400_000;
 
     bytes4 private constant VRF_EXTRA_ARGS_V1 = bytes4(keccak256("VRF ExtraArgsV1"));
 

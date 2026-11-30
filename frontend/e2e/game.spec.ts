@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { Contract, JsonRpcProvider, parseEther } from "ethers";
+import { Contract, JsonRpcProvider, parseEther, toBeHex } from "ethers";
 import { readFile } from "node:fs/promises";
 import { parseEnv } from "node:util";
 
@@ -28,6 +28,9 @@ test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ 
   const tokenAbi = JSON.parse(await readFile(new URL("../lib/abi/LuckyToken.json", import.meta.url), "utf8"));
   const token = new Contract(config.NEXT_PUBLIC_LUCK_TOKEN_ADDRESS!, tokenAbi, rpc);
   const game = new Contract(config.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS!, gameAbi, rpc);
+  const coordinator = await game.coordinator();
+  // Le slot 0 du mock contient le prochain requestId. Les IDs réels sont des uint256.
+  await rpc.send("hardhat_setStorageAt", [coordinator, "0x0", toBeHex(1n << 255n, 32)]);
 
   const allowed = new Set([
     "eth_chainId", "eth_blockNumber", "eth_estimateGas", "eth_sendTransaction",
@@ -120,13 +123,14 @@ test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ 
   }, { timeout: 15_000 }).toContain("En attente du VRF simulé");
   await expect(frame).toHaveAttribute("data-busy", "true");
   await expect(page.locator(".wheel-result")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   const gameId = await game.lastGameOf(player);
   const requestId = (await game.games(gameId)).requestId;
   expect((await game.games(gameId)).payoutLuck).toBe(0n);
   await page.reload();
   await expect(round).toContainText(`Requête VRF n° ${requestId}`);
-  const mock = new Contract(await game.coordinator(), ["function fulfill(uint256,uint256)"], deployer);
+  const mock = new Contract(coordinator, ["function fulfill(uint256,uint256)"], deployer);
   await (await mock.fulfill(requestId, 9_830)).wait();
 
   await expect(page.locator(".wheel-result")).toHaveText("×5 · 50 LUCK");

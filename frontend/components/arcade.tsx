@@ -131,7 +131,7 @@ function Roulette() {
       </div>
       <div id="round-status" className="game-status" role="status">
         <Info size={15} />
-        {message}
+        <span>{message}</span>
       </div>
     </section>
   );

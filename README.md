@@ -2,6 +2,17 @@
 
 Interface de la roulette pédagogique Alyra sur Ethereum Sepolia. Le jeton LUCK est fictif. Le dossier `docs/` contient les règles du jeu, le modèle de solvabilité et le plan de vérification.
 
+[Ouvrir la démonstration publique](https://proof-of-luck.vercel.app)
+
+## Premier déploiement sur Sepolia
+
+| Contrat | Adresse et activité | Sources vérifiées |
+|---|---|---|
+| LuckyToken | [0xBAE1…8a24](https://sepolia.etherscan.io/address/0xBAE1F76185DE7383ca590d24fEC41e619a008a24) | [LuckyToken sur Sourcify](https://sourcify.dev/server/repo-ui/11155111/0xBAE1F76185DE7383ca590d24fEC41e619a008a24) |
+| ProofOfLuck | [0x7ce9…ffe3](https://sepolia.etherscan.io/address/0x7ce9ea6AC0260ed57d58F08B79BAC3A9fE77ffe3) | [ProofOfLuck sur Sourcify](https://sourcify.dev/server/repo-ui/11155111/0x7ce9ea6AC0260ed57d58F08B79BAC3A9fE77ffe3) |
+
+La réserve de **100 millions de LUCK** a été transférée au premier jeu. Chainlink a confirmé une réponse dont le callback a épuisé sa limite de 150 000 gas. La mise de test reste à régler dans ce contrat, qui est immuable. Le code fixe désormais la limite à 400 000 gas après une mesure d’environ 247 000 gas en `eth_call` sur Sepolia. [Réserve du premier jeu](https://sepolia.etherscan.io/tx/0x7c5e3b924b203b9b197d566283c213205c5d11e86bd533e551507140c903a597) · [Reçu du callback](https://sepolia.etherscan.io/tx/0x5567e4549986f4660d2a0b49ae3e94d39bfe5292145adac4c863609cb7e1ad62)
+
 ## Lancer l’interface
 
 Depuis la racine du projet, sous PowerShell avec Node.js 24 et npm :
@@ -65,9 +76,11 @@ npm.cmd --prefix backend run build
 npm.cmd --prefix backend run sepolia:prepare
 ```
 
-Ouvre `http://127.0.0.1:3214` avec MetaMask. La page affiche le réseau, le destinataire et l’action à confirmer. Elle attend deux confirmations par transaction puis vérifie la configuration on-chain avant de passer à la suivante. Le suivi dans `.qa/sepolia-progress.json` permet de reprendre depuis la même configuration et les mêmes artefacts compilés.
+Ouvre `http://127.0.0.1:3214` avec MetaMask. La page affiche le réseau, le destinataire et l’action à confirmer. Elle attend deux confirmations par transaction puis vérifie la configuration on-chain avant de passer à la suivante. Le suivi dans `.qa/sepolia-progress.json` permet de reprendre depuis la même configuration et les mêmes artefacts compilés. Si le wallet enveloppe le transfert de réserve dans un appel de compte intelligent, le suivi retrouve le reçu à partir de l’événement ERC-20 et du solde du jeu.
 
-Le financement VRF proposé est de 0,3 ETH Sepolia. Il tient compte de la limite callback de 150 000 gas et de la gas lane de 500 gwei. MetaMask affiche les frais de la transaction de financement séparément. Vérifie le solde de l’abonnement et le coût maximal indiqué par Chainlink avant une démonstration. [Facturation VRF](https://docs.chain.link/vrf/v2-5/billing)
+Le financement VRF proposé est de 0,5 ETH Sepolia pour un abonnement neuf. Il tient compte de la limite callback de 400 000 gas et de la gas lane de 500 gwei. MetaMask affiche les frais de la transaction de financement séparément. Vérifie le solde de l’abonnement et le coût maximal indiqué par Chainlink avant une démonstration. [Facturation VRF](https://docs.chain.link/vrf/v2-5/billing)
+
+Le mode `SEPOLIA_REUSE_SUBSCRIPTION=1` réutilise l’abonnement du suivi initial. Avec ce mode, le suivi est enregistré dans `.qa/sepolia-redeployment.json`. Le parcours retire l’ancien consommateur, complète le financement puis déploie et inscrit le nouveau jeu.
 
 ## Accès à préparer
 

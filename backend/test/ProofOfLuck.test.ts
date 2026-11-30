@@ -87,6 +87,7 @@ describe("ProofOfLuck", function () {
     await token.connect(holder).transfer(game, luck("1"));
     await expect(game.connect(alice).play())
       .to.emit(game, "GameRequested").withArgs(1n, alice.address, 1n);
+    expect(await vrf.limits(1n)).to.equal(400_000n);
     expect(await token.allowance(alice, game)).to.equal(0n);
     await expectCoverage(fixture);
     await vrf.fulfill(1n, 9_999);

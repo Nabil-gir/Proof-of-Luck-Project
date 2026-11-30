@@ -18,7 +18,8 @@ const origin = `http://127.0.0.1:${port}`;
 const wallet = getAddress(process.env.SEPOLIA_DEPLOYER ?? "");
 const rpc = process.env.SEPOLIA_RPC_URL;
 if (!rpc || new URL(rpc).protocol !== "https:") throw new Error("RPC Sepolia HTTPS requis.");
-const deposit = parseEther(process.env.SEPOLIA_VRF_FUND_ETH ?? "0.3");
+const reuse = process.env.SEPOLIA_REUSE_SUBSCRIPTION === "1";
+const deposit = parseEther(process.env.SEPOLIA_VRF_FUND_ETH ?? (reuse ? "0.2" : "0.5"));
 if (deposit <= 0n) throw new Error("Le financement VRF doit être positif.");
 
 // Ethereum Sepolia, VRF v2.5, abonnement et gas lane à 500 gwei.
@@ -29,15 +30,18 @@ const coordinatorAbi = [
   "function createSubscription() returns (uint256)",
   "function fundSubscriptionWithNative(uint256) payable",
   "function addConsumer(uint256,address)",
+  "function removeConsumer(uint256,address)",
   "function getSubscription(uint256) view returns (uint96 balance,uint96 nativeBalance,uint64 reqCount,address subOwner,address[] consumers)",
   "event SubscriptionCreated(uint256 indexed subId,address owner)",
+  "event SubscriptionFundedWithNative(uint256 indexed subId,uint256 oldNativeBalance,uint256 newNativeBalance)",
 ] as const;
 const coordinatorInterface = new Interface(coordinatorAbi);
 const provider = new JsonRpcProvider(rpc, chain, { cacheTimeout: -1 });
 const coordinator = new Contract(coordinatorAddress, coordinatorAbi, provider);
 const reserve = parseEther("100000000");
-const steps = ["subscription", "fund", "token", "game", "reserve", "consumer"] as const;
-type Step = typeof steps[number];
+const commonSteps = ["subscription", "fund", "token", "game", "reserve", "consumer"] as const;
+type Step = typeof commonSteps[number] | "retire";
+const steps: readonly Step[] = reuse ? ["subscription", "retire", ...commonSteps.slice(1)] : commonSteps;
 type Addresses = { subscriptionId?: string; token?: string; game?: string };
 type Progress = Addresses & {
   fingerprint: string;
@@ -59,13 +63,20 @@ const [tokenArtifact, gameArtifact, html, js] = await Promise.all([
 ]);
 const folder = new URL("../../.qa/", import.meta.url);
 await mkdir(folder, { recursive: true });
-const progressPath = new URL("sepolia-progress.json", folder);
-const temporaryPath = new URL("sepolia-progress.tmp", folder);
-const fingerprint = [chain, wallet, coordinatorAddress, keyHash, deposit, keccak256(tokenArtifact.bytecode), keccak256(gameArtifact.bytecode)].join("/");
+const originalPath = new URL("sepolia-progress.json", folder);
+const original: Progress | undefined = reuse ? JSON.parse(await readFile(originalPath, "utf8")) : undefined;
+if (reuse && (!original?.subscriptionId || !original.game || !original.done.consumer || !original.done.subscription)) {
+  throw new Error("Un premier déploiement complet est nécessaire pour réutiliser son abonnement.");
+}
+const progressPath = reuse ? new URL("sepolia-redeployment.json", folder) : originalPath;
+const temporaryPath = new URL(reuse ? "sepolia-redeployment.tmp" : "sepolia-progress.tmp", folder);
+const fingerprint = [chain, wallet, coordinatorAddress, keyHash, deposit, keccak256(tokenArtifact.bytecode), keccak256(gameArtifact.bytecode), original?.subscriptionId].join("/");
 let progress = await readFile(progressPath, "utf8")
   .then((text) => JSON.parse(text) as Progress)
   .catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return { fingerprint, done: {} } as Progress;
+    if (error.code === "ENOENT") return original
+      ? { fingerprint, subscriptionId: original.subscriptionId, done: { subscription: original.done.subscription } }
+      : { fingerprint, done: {} } as Progress;
     throw error;
   });
 if (progress.fingerprint !== fingerprint) throw new Error("Le suivi Sepolia existant correspond à une autre configuration.");
@@ -108,6 +119,8 @@ async function prepare(): Promise<Prepared | undefined> {
       return describe(step, "Transférer la réserve de 100 millions de LUCK", `Destinataire du transfert LUCK : ${progress.game}`, new Interface(tokenArtifact.abi).encodeFunctionData("transfer", [progress.game, reserve]), progress.token);
     case "consumer":
       return describe(step, "Inscrire le jeu comme consommateur VRF", `Le contrat ${progress.game} pourra demander des tirages avec cet abonnement.`, coordinatorInterface.encodeFunctionData("addConsumer", [progress.subscriptionId, progress.game]), coordinatorAddress);
+    case "retire":
+      return describe(step, "Retirer l’ancien jeu de l’abonnement VRF", `Retirer ${original?.game} empêche l’ancien jeu de demander d’autres tirages.`, coordinatorInterface.encodeFunctionData("removeConsumer", [progress.subscriptionId, original?.game]), coordinatorAddress);
   }
 }
 
@@ -127,7 +140,14 @@ async function validateResult(step: Step, receipt: TransactionReceipt): Promise<
     }
     case "fund": {
       const sub = await coordinator.getSubscription(progress.subscriptionId);
-      if (sub.nativeBalance < deposit) throw new Error("Dépôt VRF non observé.");
+      const verified = receipt.logs.some((log) => {
+        if (getAddress(log.address) !== coordinatorAddress) return false;
+        const event = coordinatorInterface.parseLog(log);
+        return event?.name === "SubscriptionFundedWithNative"
+          && event.args.subId.toString() === progress.subscriptionId
+          && BigInt(event.args.newNativeBalance) - BigInt(event.args.oldNativeBalance) === deposit;
+      });
+      if (!verified || sub.nativeBalance < parseEther("0.4")) throw new Error("Financement VRF insuffisant ou non confirmé.");
       return {};
     }
     case "token": {
@@ -154,8 +174,15 @@ async function validateResult(step: Step, receipt: TransactionReceipt): Promise<
     }
     case "consumer": {
       const sub = await coordinator.getSubscription(progress.subscriptionId);
-      if (!sub.consumers.some((address: string) => getAddress(address) === progress.game) || sub.nativeBalance < deposit) {
+      if (!sub.consumers.some((address: string) => getAddress(address) === progress.game) || sub.nativeBalance < parseEther("0.4")) {
         throw new Error("Abonnement VRF non prêt.");
+      }
+      return {};
+    }
+    case "retire": {
+      const sub = await coordinator.getSubscription(progress.subscriptionId);
+      if (sub.consumers.some((address: string) => getAddress(address) === original?.game)) {
+        throw new Error("L’ancien consommateur est encore actif.");
       }
       return {};
     }
@@ -188,10 +215,34 @@ async function checkPending() {
   console.log(`Étape ${pending.step} confirmée : ${pending.hash}`);
 }
 
+async function findConfirmedReserve() {
+  if (!progress.token || !progress.game || !progress.done.game || progress.done.reserve) return;
+  const token = new Contract(progress.token, tokenArtifact.abi, provider);
+  if (await token.balanceOf(progress.game) !== reserve) return;
+  const [deployment, head] = await Promise.all([
+    provider.getTransactionReceipt(progress.done.game),
+    provider.getBlockNumber(),
+  ]);
+  if (!deployment || head - 1 < deployment.blockNumber) return;
+  // Le wallet peut envelopper le transfert ERC-20 dans une transaction de compte intelligent.
+  const transfers = await token.queryFilter(token.filters.Transfer(wallet, progress.game), deployment.blockNumber, head - 1);
+  for (const log of transfers) {
+    const event = token.interface.parseLog(log);
+    if (event?.args.value !== reserve) continue;
+    const [tx, receipt] = await Promise.all([log.getTransaction(), log.getTransactionReceipt()]);
+    if (getAddress(tx.from) !== wallet || tx.chainId !== BigInt(chain) || receipt.status !== 1) continue;
+    await save({ ...progress, pending: undefined, done: { ...progress.done, reserve: receipt.hash } });
+    lastFailure = undefined;
+    console.log(`Réserve confirmée : ${receipt.hash}`);
+    return;
+  }
+}
+
 async function state() {
+  await findConfirmedReserve();
   await checkPending();
   const next = await prepare();
-  return { wallet, chain, next, pending: progress.pending, done: progress.done, token: progress.token, game: progress.game, error: lastFailure };
+  return { wallet, chain, next, pending: progress.pending, done: progress.done, token: progress.token, game: progress.game, total: steps.length, error: lastFailure };
 }
 
 async function acceptHash(request: IncomingMessage) {
@@ -226,6 +277,13 @@ try {
   }
   const balance = await provider.getBalance(wallet);
   if (!progress.done.fund && balance <= deposit) throw new Error();
+  if (original) {
+    const sub = await coordinator.getSubscription(original.subscriptionId);
+    if (getAddress(sub.subOwner) !== wallet) throw new Error();
+    if (!progress.done.fund && sub.nativeBalance + deposit < parseEther("0.4")) throw new Error();
+  } else if (deposit < parseEther("0.4")) {
+    throw new Error();
+  }
 } catch {
   console.error("Impossible de vérifier le réseau Sepolia, le coordinateur ou le solde de financement.");
   provider.destroy();

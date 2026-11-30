@@ -445,8 +445,12 @@ button.bet-button:disabled {
   padding: 0 22px 15px;
   color: #bfb1bf;
 }
-.game-status a {
-  text-decoration: underline;
+.game-status svg {
+  flex: none;
+}
+.game-status span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .side-card,
 .panel {

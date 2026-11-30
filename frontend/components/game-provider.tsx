@@ -24,6 +24,7 @@ const actionLabels: Record<Action, string> = {
   play: "Mise de 10 LUCK",
   withdraw: "Retrait des gains",
 };
+const failedCallbackMessage = "Chainlink a répondu, mais le callback a échoué. Aucun gain n’a été crédité.";
 
 function useGameSession() {
   const { address, connected, chainId, record } = useLuckWallet();
@@ -74,23 +75,28 @@ function useGameSession() {
               : undefined;
 
   let round: RoundState = lastGame
-    ? lastGame.payoutLuck === 0n
-      ? { phase: "awaitingVrf", requestId: lastGame.requestId }
-      : { phase: "settled", requestId: lastGame.requestId, payoutLuck: lastGame.payoutLuck }
+    ? lastGame.failedCallback
+      ? { phase: "failed", message: failedCallbackMessage }
+      : lastGame.payoutLuck === 0n
+        ? { phase: "awaitingVrf", requestId: lastGame.requestId }
+        : { phase: "settled", requestId: lastGame.requestId, payoutLuck: lastGame.payoutLuck }
     : { phase: "idle" };
   if (!contracts) round = { phase: "unavailable" };
   else if (availability) round = { phase: "failed", message: availability };
 
   useEffect(() => {
     if (!contracts || !address || !player || !lastGame) return;
-    const key = `${address}:${lastGame.id}:${lastGame.requestId}:${lastGame.payoutLuck}`;
+    const key = `${address}:${lastGame.id}:${lastGame.requestId}:${lastGame.payoutLuck}:${lastGame.failedCallback ?? ""}`;
     if (key === lastObservation.current) return;
     lastObservation.current = key;
-    const text = lastGame.payoutLuck === 0n
-      ? `Partie n° ${lastGame.id}. Mise confirmée, couverture réservée. Requête ${isLocalGame ? "VRF simulée" : "Chainlink VRF"} n° ${lastGame.requestId} en attente.`
-      : `${isLocalGame ? "Réponse VRF simulée" : "Réponse Chainlink VRF"} reçue. ${lastGame.payoutLuck} LUCK crédités pour la partie n° ${lastGame.id}.`;
+    const text = lastGame.failedCallback
+      ? failedCallbackMessage
+      : lastGame.payoutLuck === 0n
+        ? `Partie n° ${lastGame.id}. Mise confirmée, couverture réservée. Requête ${isLocalGame ? "VRF simulée" : "Chainlink VRF"} n° ${lastGame.requestId} en attente.`
+        : `${isLocalGame ? "Réponse VRF simulée" : "Réponse Chainlink VRF"} reçue. ${lastGame.payoutLuck} LUCK crédités pour la partie n° ${lastGame.id}.`;
+    const tone = lastGame.failedCallback ? "error" : lastGame.payoutLuck === 0n ? "info" : "success";
     void findGameTransaction(contracts, address, player).catch(() => undefined).then((hash) => {
-      if (lastObservation.current === key) record(text, lastGame.payoutLuck === 0n ? "info" : "success", hash);
+      if (lastObservation.current === key) record(text, tone, hash);
     });
   }, [address, contracts, player, lastGame, record]);
 

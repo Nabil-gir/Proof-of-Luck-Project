@@ -15,6 +15,7 @@ const labels = {
   game: "Déploiement du jeu",
   reserve: "Transfert de la réserve",
   consumer: "Inscription du consommateur",
+  retire: "Retrait de l’ancien consommateur",
 };
 
 let state;
@@ -26,7 +27,7 @@ let notice = "";
 function render() {
   if (!state) return;
   const completed = Object.keys(state.done).length;
-  count.textContent = `${completed} / ${Object.keys(labels).length} transactions confirmées`;
+  count.textContent = `${completed} / ${state.total} transactions confirmées`;
   walletText.textContent = `Adresse attendue : ${state.wallet}`;
   title.textContent = state.next?.title ?? "Déploiement confirmé";
   detail.textContent = state.next?.detail ?? `Jeton : ${state.token} · Jeu : ${state.game}`;

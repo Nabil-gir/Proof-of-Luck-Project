@@ -21,6 +21,9 @@ import {
 
 export const stake = parseEther("10");
 const number = new Intl.NumberFormat("fr-FR");
+const fulfillmentAbi = [
+  "event RandomWordsFulfilled(uint256 indexed requestId,uint256 outputSeed,uint256 indexed subId,uint96 payment,bool nativePayment,bool success,bool onlyPremium)",
+];
 
 export function formatLuck(amount: bigint | undefined) {
   if (amount === undefined) return "—";
@@ -35,6 +38,7 @@ export function openGame() {
     provider,
     token: new Contract(tokenAddress, tokenAbi, provider),
     game: new Contract(gameAddress, gameAbi, provider),
+    coordinator: isLocalGame ? undefined : new Contract(sepoliaCoordinator, fulfillmentAbi, provider),
     tokenAddress,
     gameAddress,
   };
@@ -64,7 +68,7 @@ export async function checkDeployment(contracts: Contracts) {
   return true;
 }
 
-export async function readPlayer({ provider, token, game, gameAddress }: Contracts, player: string) {
+export async function readPlayer({ provider, token, game, gameAddress, coordinator }: Contracts, player: string) {
   const blockNumber = await provider.getBlockNumber();
   const blockTag = Math.max(0, blockNumber - confirmations + 1);
   const atBlock = { blockTag };
@@ -79,11 +83,19 @@ export async function readPlayer({ provider, token, game, gameAddress }: Contrac
     provider.getBlock(blockTag),
   ]);
   if (!block) throw new Error("Bloc indisponible.");
-  let lastGame: { id: bigint; requestId: bigint; payoutLuck: bigint } | undefined;
+  let lastGame: { id: bigint; requestId: bigint; payoutLuck: bigint; failedCallback?: string } | undefined;
   if (lastId) {
     const [owner, payoutLuck, requestId] = await game.games(lastId, atBlock) as [string, bigint, bigint];
     if (owner.toLowerCase() !== player.toLowerCase()) throw new Error("Partie incohérente.");
     lastGame = { id: lastId, requestId, payoutLuck };
+    if (payoutLuck === 0n && coordinator) {
+      const filter = coordinator.filters.RandomWordsFulfilled(requestId);
+      const replies = await coordinator.queryFilter(filter, Math.max(0, blockTag - 127), blockTag).catch(() => []);
+      for (const log of replies) {
+        const reply = coordinator.interface.parseLog(log);
+        if (reply?.args.success === false) lastGame.failedCallback = log.transactionHash;
+      }
+    }
   }
   return { balance, allowance, nextClaimAt, supply, cap, credit, lastGame, blockTag, timestamp: BigInt(block.timestamp) };
 }
@@ -95,6 +107,7 @@ export async function findGameTransaction(
 ) {
   const { lastGame, blockTag } = snapshot;
   if (!lastGame) return undefined;
+  if (lastGame.failedCallback) return lastGame.failedCallback;
   const event = lastGame.payoutLuck === 0n ? "GameRequested" : "GameSettled";
   const filter = game.filters[event](lastGame.id, player, lastGame.requestId);
   const events = await game.queryFilter(filter, Math.max(0, blockTag - 127), blockTag);
