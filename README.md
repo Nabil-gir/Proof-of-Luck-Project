@@ -4,6 +4,19 @@ Interface de la roulette pédagogique Alyra sur Ethereum Sepolia. Le jeton LUCK 
 
 [Ouvrir la démonstration publique](https://proof-of-luck.vercel.app)
 
+## Contrats actifs sur Sepolia
+
+| Contrat | Adresse et activité | Sources vérifiées |
+|---|---|---|
+| LuckyToken | [0x242E…7A1a](https://sepolia.etherscan.io/address/0x242E9e5D21cEa7F413B486Fe717D444321db7A1a) | [LuckyToken sur Sourcify](https://sourcify.dev/server/repo-ui/11155111/0x242E9e5D21cEa7F413B486Fe717D444321db7A1a) |
+| ProofOfLuck | [0x0c26…fF72](https://sepolia.etherscan.io/address/0x0c265164FE5443a6F6d5C5E99E0D423fAbfAfF72) | [ProofOfLuck sur Sourcify](https://sourcify.dev/server/repo-ui/11155111/0x0c265164FE5443a6F6d5C5E99E0D423fAbfAfF72) |
+
+Ce déploiement a reçu 100 millions de LUCK de réserve et utilise un callback de 400 000 gas. L’abonnement VRF v2.5 a été conservé, avec le nouveau jeu comme consommateur. [Transfert de réserve](https://sepolia.etherscan.io/tx/0xdb9e598bcc9959a2a4a9727874c7c045f92cc5e24dda5695b926be7b99be406d) · [Inscription auprès de Chainlink](https://sepolia.etherscan.io/tx/0x1375cae44dad5d569bb4b9d47d86a7af016117a6e30d7207b13947daa302f05b)
+
+La première partie de vérification sur ce jeu a crédité **4 LUCK (×0,4)**. Le reçu contient la réponse du coordinateur et le règlement de la partie. [Faucet](https://sepolia.etherscan.io/tx/0x96825fd7ba46971416ed64e41a9a133012770429f11bceced88d2f1626542877) · [Mise](https://sepolia.etherscan.io/tx/0x08b66e505331b897105f12249f927a9fce4fbcbb11b7a9d9c8b0bd13f338a238) · [Réponse Chainlink et résultat](https://sepolia.etherscan.io/tx/0x9fd8a77d09de67feb4550e7e5bd1a7fb8c545505a6e11f9af81b17ef43f37069)
+
+Les quatre parties vérifiées ont crédité 4, 7, 10 et 15 LUCK. Les retraits de **11 LUCK** puis de **25 LUCK** ont laissé un solde de **96 LUCK** dans le wallet et un crédit de zéro. Après ces opérations, le jeu détenait 100 000 004 LUCK et ses engagements étaient de zéro. [Retrait de 11 LUCK](https://sepolia.etherscan.io/tx/0xa85e75c5765af65e36e2fb8f0af22641df8f25adecaf58827adffcef4fafb2b2) · [Retrait de 25 LUCK](https://sepolia.etherscan.io/tx/0x525ab751c2d1f6e037d4d92d5ae2abbc7882a9b2deb1ba64e5c0f758ab6816d8)
+
 ## Premier déploiement sur Sepolia
 
 | Contrat | Adresse et activité | Sources vérifiées |
@@ -11,7 +24,7 @@ Interface de la roulette pédagogique Alyra sur Ethereum Sepolia. Le jeton LUCK 
 | LuckyToken | [0xBAE1…8a24](https://sepolia.etherscan.io/address/0xBAE1F76185DE7383ca590d24fEC41e619a008a24) | [LuckyToken sur Sourcify](https://sourcify.dev/server/repo-ui/11155111/0xBAE1F76185DE7383ca590d24fEC41e619a008a24) |
 | ProofOfLuck | [0x7ce9…ffe3](https://sepolia.etherscan.io/address/0x7ce9ea6AC0260ed57d58F08B79BAC3A9fE77ffe3) | [ProofOfLuck sur Sourcify](https://sourcify.dev/server/repo-ui/11155111/0x7ce9ea6AC0260ed57d58F08B79BAC3A9fE77ffe3) |
 
-La réserve de **100 millions de LUCK** a été transférée au premier jeu. Chainlink a confirmé une réponse dont le callback a épuisé sa limite de 150 000 gas. La mise de test reste à régler dans ce contrat, qui est immuable. Le code fixe désormais la limite à 400 000 gas après une mesure d’environ 247 000 gas en `eth_call` sur Sepolia. [Réserve du premier jeu](https://sepolia.etherscan.io/tx/0x7c5e3b924b203b9b197d566283c213205c5d11e86bd533e551507140c903a597) · [Reçu du callback](https://sepolia.etherscan.io/tx/0x5567e4549986f4660d2a0b49ae3e94d39bfe5292145adac4c863609cb7e1ad62)
+Le premier jeu a reçu sa réserve de 100 millions de LUCK. Son premier callback a épuisé sa limite de 150 000 gas. La mise de test et la réserve restent dans ce déploiement immuable. Le nouveau budget de 400 000 gas s’appuie sur une mesure d’environ 247 000 gas en `eth_call` sur Sepolia. [Reçu du callback](https://sepolia.etherscan.io/tx/0x5567e4549986f4660d2a0b49ae3e94d39bfe5292145adac4c863609cb7e1ad62) · [Retrait de l’ancien jeu de l’abonnement](https://sepolia.etherscan.io/tx/0x372ee8c65163415486ad0dbe38b521f7daae8b90c91b6f4ebe5fae836d137c29)
 
 ## Lancer l’interface
 
