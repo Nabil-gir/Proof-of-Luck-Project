@@ -3,10 +3,10 @@ export type RoundState =
   | { phase: "unavailable" | "idle" | "signature" | "rejected" }
   | { phase: "broadcast"; transactionHash: `0x${string}` }
   | { phase: "awaitingVrf" | "awaitingSettlement"; requestId: bigint }
-  | { phase: "settled"; requestId: bigint; payoutLuck: bigint }
+  | { phase: "settled"; requestId: bigint; payoutLuck: string; multiplierTenths: bigint }
   | { phase: "failed"; message: string };
 
-export function roundStatus(state: RoundState, local = false) {
+export function roundStatus(state: RoundState, local = false, direct = false) {
   switch (state.phase) {
     case "unavailable":
       return { busy: false, text: "Contrat de jeu non raccordé." };
@@ -32,7 +32,7 @@ export function roundStatus(state: RoundState, local = false) {
     case "settled":
       return {
         busy: false,
-        text: `Gain crédité sur la chaîne : ${state.payoutLuck} LUCK.`,
+        text: direct ? `${state.payoutLuck} LUCK versés dans ton solde.` : `Gain crédité sur la chaîne : ${state.payoutLuck} LUCK.`,
       };
     case "rejected":
       return { busy: false, text: "Signature refusée dans le wallet." };

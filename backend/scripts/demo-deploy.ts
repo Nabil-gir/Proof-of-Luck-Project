@@ -18,28 +18,24 @@ if (existing && !existing.startsWith(marker + "\n")) {
 }
 
 const [deployer] = await ethers.getSigners();
-const token = await ethers.deployContract("LuckyToken", [deployer]);
 const coordinator = await ethers.deployContract("MockVrfCoordinator");
-const game = await ethers.deployContract("ProofOfLuck", [
-  token,
+const game = await ethers.deployContract("ProofOfLuckV2", [
   coordinator,
   ethers.id("VRF Hardhat"),
   1n,
 ]);
-const reserve = await token.INITIAL_RESERVE();
-await (await token.transfer(game, reserve)).wait();
-if (await token.balanceOf(game) !== reserve) throw new Error("Réserve initiale incomplète.");
+const reserve = await game.INITIAL_RESERVE();
+if (await game.balanceOf(game) !== reserve) throw new Error("Réserve initiale incomplète.");
 if (player) {
   await (await deployer.sendTransaction({ to: player, value: ethers.parseEther("1") })).wait();
 }
 
-const tokenAddress = await token.getAddress();
 const gameAddress = await game.getAddress();
 await writeFile(config, [
   marker,
   "NEXT_PUBLIC_PROOF_OF_LUCK_NETWORK=local",
-  `NEXT_PUBLIC_LUCK_TOKEN_ADDRESS=${tokenAddress}`,
+  `NEXT_PUBLIC_LUCK_TOKEN_ADDRESS=${gameAddress}`,
   `NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS=${gameAddress}`,
   "",
 ].join("\n"));
-console.log(`LUCK ${tokenAddress}\nProof of Luck ${gameAddress}\nRéserve initiale : ${ethers.formatEther(reserve)} LUCK`);
+console.log(`Proof of Luck et LUCK ${gameAddress}\nRéserve initiale : ${ethers.formatEther(reserve)} LUCK`);

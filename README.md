@@ -4,7 +4,21 @@ Interface de la roulette pédagogique Alyra sur Ethereum Sepolia. Le jeton LUCK 
 
 [Ouvrir la démonstration publique](https://proof-of-luck.vercel.app)
 
-## Contrats actifs sur Sepolia
+## Version à mise variable
+
+`ProofOfLuckV2` permet de choisir **10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 700 ou 1 000 LUCK**. Le jeu et le jeton partagent une adresse. L’appel `play` débite la mise du signataire, couvre son gain maximal et demande le tirage en une transaction. Au règlement, le contrat transfère les LUCK directement au solde du joueur par une écriture dans son registre ERC-20.
+
+Le maximum de **36 000 LUCK** pour une mise de 1 000 exige **35 000 LUCK libres avant encaissement**. Le contrat réserve le maximum de chaque partie et le libère lors du paiement.
+
+Le parcours local conserve le barème et teste le paiement de 36 000 LUCK à un joueur dont le solde vient de tomber à zéro. Avec cet état de test, une simulation en lecture seule sur Sepolia a estimé le callback à **170 522 gas**. Le budget configuré est de **400 000 gas**.
+
+### V2 déployée sur Sepolia
+
+Le jeton et le jeu partagent l’adresse `0xBAf9D7F821c58f5aA6474C526D7c14587077A010`. Le déploiement a créé 100 millions de LUCK de réserve et l’abonnement Chainlink existant a enregistré la V2 comme consommateur. Sourcify confirme une correspondance exacte du code de création et du code exécuté. [Déploiement](https://sepolia.etherscan.io/tx/0xc26512eee31d573ed54897446804bb42eb00d768e43f8e71155c83e77b64d3d0) · [Inscription auprès de Chainlink](https://sepolia.etherscan.io/tx/0x0cd6de41e535cce0cc77478ee9af0f31e7defdf755070ef55ee20b2544075b6d) · [Sources vérifiées](https://repo.sourcify.dev/11155111/0xBAf9D7F821c58f5aA6474C526D7c14587077A010)
+
+La première partie a débité **100 LUCK** en une transaction de mise sans autorisation ERC-20. Le callback Chainlink a donné **×1** et versé **100 LUCK** au solde du joueur dans son propre reçu. Après le règlement, le solde du joueur est de 100 LUCK, la réserve du jeu de 100 millions de LUCK et les engagements de zéro. [Faucet](https://sepolia.etherscan.io/tx/0x767b67c67b8e2c2c9287275d529925b8f767f1b2fa0a49c12445d4baf602dc20) · [Mise](https://sepolia.etherscan.io/tx/0x405fee02b393e300cf93ef9faf26159108cd7a7bd76da64ed22ef730f3ea64e3) · [Réponse Chainlink et versement](https://sepolia.etherscan.io/tx/0x2d631ac80ba5d5973fd9840465782832d33c37b6e335317f584ea3626eea1ca1)
+
+## Contrats historiques à mise fixe sur Sepolia
 
 | Contrat | Adresse et activité | Sources vérifiées |
 |---|---|---|
@@ -56,15 +70,15 @@ npm.cmd --prefix backend run demo:deploy
 npm.cmd --prefix frontend run dev
 ```
 
-Le script vérifie la réserve du jeu et configure les deux adresses publiques dans `frontend/.env.development.local`. Connecte le wallet au RPC local `http://127.0.0.1:8545`, identifiant de chaîne **31337**, symbole ETH. Réclame 100 LUCK, approuve 10 LUCK puis mise. Le journal indique le numéro de requête à utiliser dans un troisième terminal.
+Le script vérifie la réserve et configure la même adresse publique pour le jeton et le jeu dans `frontend/.env.development.local`. Connecte le wallet au RPC local `http://127.0.0.1:8545`, identifiant de chaîne **31337**, symbole ETH. Réclame 100 LUCK, sélectionne **75 LUCK** puis signe la mise. Le journal indique le numéro de requête à utiliser dans un troisième terminal.
 
 ```powershell
 $env:DEMO_REQUEST_ID = '1' # Remplacer par l’identifiant affiché.
-$env:DEMO_VRF_WORD = '9830'
+$env:DEMO_VRF_WORD = '4000'
 npm.cmd --prefix backend run demo:fulfill
 ```
 
-Ce mot de démonstration donne **×5**, soit **50 LUCK**, suivant les seuils du contrat. Vérifie le crédit, puis retire-le pour obtenir 140 LUCK si le wallet a commencé à zéro. L’interface indique **VRF simulé · Hardhat**. L’attente et le gain affichés viennent respectivement de la requête et du règlement exécutés sur le nœud local.
+Ce mot de démonstration donne **×0,7**, soit **52,5 LUCK**. Le wallet passe de 100 à 25 LUCK à la mise, puis à **77,5 LUCK** au règlement. L’interface indique **VRF simulé · Hardhat**. L’attente et le gain affichés viennent de la requête et du règlement exécutés sur le nœud local.
 
 ## Choix techniques
 
@@ -93,7 +107,9 @@ Ouvre `http://127.0.0.1:3214` avec MetaMask. La page affiche le réseau, le dest
 
 Le financement VRF proposé est de 0,5 ETH Sepolia pour un abonnement neuf. Il tient compte de la limite callback de 400 000 gas et de la gas lane de 500 gwei. MetaMask affiche les frais de la transaction de financement séparément. Vérifie le solde de l’abonnement et le coût maximal indiqué par Chainlink avant une démonstration. [Facturation VRF](https://docs.chain.link/vrf/v2-5/billing)
 
-Le mode `SEPOLIA_REUSE_SUBSCRIPTION=1` réutilise l’abonnement du suivi initial. Avec ce mode, le suivi est enregistré dans `.qa/sepolia-redeployment.json`. Le parcours retire l’ancien consommateur, complète le financement puis déploie et inscrit le nouveau jeu.
+Pour préparer la mise variable, définis `SEPOLIA_DIRECT_GAME=1`. Une seule adresse est alors déployée et utilisée pour les deux variables publiques du frontend. Le suivi est enregistré dans `.qa/sepolia-v2-progress.json`.
+
+Avec `SEPOLIA_DIRECT_GAME=1` et `SEPOLIA_REUSE_SUBSCRIPTION=1`, l’assistant de déploiement reprend l’abonnement du dernier déploiement si le signataire en est propriétaire. Il ajoute le nouveau consommateur. Le complément de financement est facultatif si le solde est suffisant. Pour le jeu historique, le mode de redéploiement réutilise le suivi initial et retire son ancien consommateur.
 
 ## Accès à préparer
 
@@ -125,6 +141,8 @@ Le rapport HTML de couverture est disponible dans `backend/coverage/html/`. Dans
 La suite locale couvre 100 % des lignes et instructions de `LuckyToken.sol` et `ProofOfLuck.sol` sur 11 tests. Le nœud Sepolia a reconnu l’ABI de la requête VRF au cours d’un `eth_call` avec un abonnement inexistant. Le parcours avec l’abonnement réel reste à vérifier.
 
 Slither 0.11.6 signale la comparaison de timestamp du faucet et les écritures qui suivent l’appel au coordinateur. Le timestamp sert à la période de 24 heures. Le coordinateur fournit l’identifiant après la demande et livre le résultat dans une transaction ultérieure. Le jeu filtre l’appelant et ignore les identifiants inconnus. Le garde anti-réentrance couvre les mises et les retraits. Cette revue dépend du caractère asynchrone du coordinateur Chainlink configuré.
+
+Sur `ProofOfLuckV2`, Slither retrouve ces signalements sur le délai du faucet et l’enregistrement de la réponse à `requestRandomWords`. Le seul appel externe de la mise vise le coordinateur immuable. Le callback V2 paie via le registre interne et ignore les requêtes inconnues ou déjà réglées.
 
 Depuis `frontend/` :
 

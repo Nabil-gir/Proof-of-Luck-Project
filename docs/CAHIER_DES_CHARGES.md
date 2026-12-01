@@ -5,6 +5,12 @@
 
 **Contexte :** projet de soutenance blockchain Alyra sur le testnet Ethereum Sepolia. Sujet accueilli favorablement par le formateur, avec réserves sur la solvabilité et le cadre juridique. L'acceptation formelle au regard du référentiel exact doit être confirmée par Alyra (RS6515/RS7746 selon la promotion).
 
+## Version à mise variable
+
+La nouvelle version regroupe le jeu et le jeton LUCK à la même adresse. Le joueur choisit **10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 700 ou 1 000 LUCK**, puis signe une seule transaction `play`. Cette transaction débite son solde et demande le tirage VRF. Le gain est versé directement au solde du joueur dans le callback. La réserve initiale est créée dans le contrat dès le déploiement.
+
+Pour une mise de montant `s`, le gain maximal vaut `36 × s`. La réserve libre requise avant la mise est `35 × s`, complétée par la mise encaissée. Le barème, le plafond d’émission, le faucet, les limites de parties et l’absence de retrait de trésorerie par un administrateur s’appliquent à cette version. Les sections sur la mise fixe, l’approbation et le retrait ci-dessous décrivent le déploiement historique.
+
 ## A. Objectif et intérêt de la blockchain
 Une dApp de roulette à multiplicateurs, alimentée par un jeton de démonstration ERC-20 sans valeur réelle. Démontrer la transparence des règles, le caractère vérifiable du hasard, les transferts automatisés de récompenses et la protection des fonds par un smart contract. Ne pas présenter le prototype comme un casino légal exploitable ni promettre une sécurité parfaite.
 

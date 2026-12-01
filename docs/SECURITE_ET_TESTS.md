@@ -2,6 +2,12 @@
 
 Ce fichier présente **des exigences à implémenter**, pas des protections déjà prouvées. Les audits et tests restent à réaliser et doivent être rapportés avec leurs résultats effectifs.
 
+## Mise variable et paiement direct
+
+Dans `ProofOfLuckV2`, la réserve comptable est la somme de `36 × mise` pour chaque partie en attente. À l’inscription, le contrat vérifie que le solde de la trésorerie après encaissement couvre cette somme. Un refus de Chainlink annule la transaction entière. Au règlement, le gain payé est au plus égal à la réserve libérée pour cette partie. Le paiement et la libération préservent donc la couverture des autres parties.
+
+Le callback valide le coordinateur immuable et l’identifiant d’une partie en attente, enregistre le multiplicateur puis transfère les LUCK à l’intérieur du même registre ERC-20. Ce transfert est borné par la réservation et n’exécute aucun appel externe. Les tests incluent un paiement maximal avec le solde du joueur à zéro et dix paiements de 36 000 LUCK dans le désordre. Une réponse VRF absente ou un callback en échec maintient la réservation de la partie concernée. Les tests du déploiement historique couvrent le retrait de ses anciens crédits.
+
 ## 1. Modèle de menace
 Acteurs : joueur malveillant, contrat attaquant, front-end compromis, administrateur abusif, utilisateur avec wallets multiples, service VRF indisponible, dépendance logicielle vulnérable, RPC défaillant, configuration Chainlink erronée.
 

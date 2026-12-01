@@ -19,8 +19,10 @@ const wallet = getAddress(process.env.SEPOLIA_DEPLOYER ?? "");
 const rpc = process.env.SEPOLIA_RPC_URL;
 if (!rpc || new URL(rpc).protocol !== "https:") throw new Error("RPC Sepolia HTTPS requis.");
 const reuse = process.env.SEPOLIA_REUSE_SUBSCRIPTION === "1";
-const deposit = parseEther(process.env.SEPOLIA_VRF_FUND_ETH ?? (reuse ? "0.2" : "0.5"));
-if (deposit <= 0n) throw new Error("Le financement VRF doit être positif.");
+const direct = process.env.SEPOLIA_DIRECT_GAME === "1";
+const defaultDeposit = reuse ? (direct ? "0" : "0.2") : "0.5";
+const deposit = parseEther(process.env.SEPOLIA_VRF_FUND_ETH ?? defaultDeposit);
+if (deposit < 0n || (deposit === 0n && !(direct && reuse))) throw new Error("Financement VRF invalide.");
 
 // Ethereum Sepolia, VRF v2.5, abonnement et gas lane à 500 gwei.
 const coordinatorAddress = getAddress("0x9ddfaca8183c41ad55329bdeed9f6a8d53168b1b");
@@ -41,7 +43,9 @@ const coordinator = new Contract(coordinatorAddress, coordinatorAbi, provider);
 const reserve = parseEther("100000000");
 const commonSteps = ["subscription", "fund", "token", "game", "reserve", "consumer"] as const;
 type Step = typeof commonSteps[number] | "retire";
-const steps: readonly Step[] = reuse ? ["subscription", "retire", ...commonSteps.slice(1)] : commonSteps;
+const steps: readonly Step[] = direct
+  ? ["subscription", ...(deposit > 0n ? ["fund"] as const : []), "game", "consumer"]
+  : reuse ? ["subscription", "retire", ...commonSteps.slice(1)] : commonSteps;
 type Addresses = { subscriptionId?: string; token?: string; game?: string };
 type Progress = Addresses & {
   fingerprint: string;
@@ -50,26 +54,30 @@ type Progress = Addresses & {
 };
 type Prepared = { step: Step; title: string; detail: string; transaction: { from: string; to?: string; data: string; value: string } };
 
-async function loadArtifact(name: "LuckyToken" | "ProofOfLuck") {
+async function loadArtifact(name: "LuckyToken" | "ProofOfLuck" | "ProofOfLuckV2") {
   const file = new URL(`../artifacts/contracts/${name}.sol/${name}.json`, import.meta.url);
   return JSON.parse(await readFile(file, "utf8")) as { abi: string[]; bytecode: string };
 }
 
 const [tokenArtifact, gameArtifact, html, js] = await Promise.all([
   loadArtifact("LuckyToken"),
-  loadArtifact("ProofOfLuck"),
+  loadArtifact(direct ? "ProofOfLuckV2" : "ProofOfLuck"),
   readFile(new URL("./deploy-sepolia.html", import.meta.url), "utf8"),
   readFile(new URL("./deploy-sepolia.js", import.meta.url), "utf8"),
 ]);
 const folder = new URL("../../.qa/", import.meta.url);
 await mkdir(folder, { recursive: true });
 const originalPath = new URL("sepolia-progress.json", folder);
-const original: Progress | undefined = reuse ? JSON.parse(await readFile(originalPath, "utf8")) : undefined;
+const replacementPath = new URL("sepolia-redeployment.json", folder);
+const original: Progress | undefined = reuse ? JSON.parse(await readFile(direct ? replacementPath : originalPath, "utf8").catch((error: NodeJS.ErrnoException) => {
+  if (direct && error.code === "ENOENT") return readFile(originalPath, "utf8");
+  throw error;
+})) : undefined;
 if (reuse && (!original?.subscriptionId || !original.game || !original.done.consumer || !original.done.subscription)) {
   throw new Error("Un premier déploiement complet est nécessaire pour réutiliser son abonnement.");
 }
-const progressPath = reuse ? new URL("sepolia-redeployment.json", folder) : originalPath;
-const temporaryPath = new URL(reuse ? "sepolia-redeployment.tmp" : "sepolia-progress.tmp", folder);
+const progressPath = direct ? new URL("sepolia-v2-progress.json", folder) : reuse ? replacementPath : originalPath;
+const temporaryPath = new URL(direct ? "sepolia-v2-progress.tmp" : reuse ? "sepolia-redeployment.tmp" : "sepolia-progress.tmp", folder);
 const fingerprint = [chain, wallet, coordinatorAddress, keyHash, deposit, keccak256(tokenArtifact.bytecode), keccak256(gameArtifact.bytecode), original?.subscriptionId].join("/");
 let progress = await readFile(progressPath, "utf8")
   .then((text) => JSON.parse(text) as Progress)
@@ -113,6 +121,9 @@ async function prepare(): Promise<Prepared | undefined> {
     }
     case "game": {
       const contract = new ContractFactory(gameArtifact.abi, gameArtifact.bytecode);
+      if (direct) {
+        return describe(step, "Déployer le jeu et le jeton LUCK", "Le contrat crée directement sa réserve de 100 millions de LUCK et fixe le coordinateur VRF.", (await contract.getDeployTransaction(coordinatorAddress, keyHash, progress.subscriptionId)).data);
+      }
       return describe(step, "Déployer le contrat de jeu", "Le jeu lie le jeton LUCK au coordinateur officiel et à l’abonnement créé.", (await contract.getDeployTransaction(progress.token, coordinatorAddress, keyHash, progress.subscriptionId)).data);
     }
     case "reserve":
@@ -161,8 +172,18 @@ async function validateResult(step: Step, receipt: TransactionReceipt): Promise<
     case "game": {
       if (!receipt.contractAddress) throw new Error("Adresse de jeu absente du reçu.");
       const game = new Contract(receipt.contractAddress, gameArtifact.abi, provider);
-      const [token, vrf, sub] = await Promise.all([game.luck(), game.coordinator(), game.subscriptionId()]);
-      if (getAddress(token) !== progress.token || getAddress(vrf) !== coordinatorAddress || sub.toString() !== progress.subscriptionId) {
+      const [vrf, sub] = await Promise.all([game.coordinator(), game.subscriptionId()]);
+      if (getAddress(vrf) !== coordinatorAddress || sub.toString() !== progress.subscriptionId) {
+        throw new Error("Configuration VRF inattendue.");
+      }
+      if (direct) {
+        if (await game.balanceOf(receipt.contractAddress) !== reserve || await game.cap() !== parseEther("110000000")) {
+          throw new Error("Réserve ou plafond du jeton inattendu.");
+        }
+        return { game: receipt.contractAddress, token: receipt.contractAddress };
+      }
+      const token = await game.luck();
+      if (getAddress(token) !== progress.token) {
         throw new Error("Configuration du jeu inattendue.");
       }
       return { game: receipt.contractAddress };
@@ -216,7 +237,7 @@ async function checkPending() {
 }
 
 async function findConfirmedReserve() {
-  if (!progress.token || !progress.game || !progress.done.game || progress.done.reserve) return;
+  if (direct || !progress.token || !progress.game || !progress.done.game || progress.done.reserve) return;
   const token = new Contract(progress.token, tokenArtifact.abi, provider);
   if (await token.balanceOf(progress.game) !== reserve) return;
   const [deployment, head] = await Promise.all([

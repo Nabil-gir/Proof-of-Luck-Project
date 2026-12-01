@@ -17,18 +17,18 @@ declare global {
 
 test.skip(process.env.PLAYWRIGHT_LOCAL_GAME !== "1", "Démarre le déploiement Hardhat de démonstration.");
 
-test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ page }) => {
+test("mise variable en une signature et gain versé au solde sur Hardhat", async ({ page }) => {
   test.setTimeout(110_000);
   const config = parseEnv(await readFile(new URL("../.env.development.local", import.meta.url), "utf8"));
   const rpc = new JsonRpcProvider("http://127.0.0.1:8545", 31337, { cacheTimeout: -1 });
+  page.once("close", () => rpc.destroy());
   expect((await rpc.getNetwork()).chainId).toBe(31337n);
   const [deployer, player] = await rpc.listAccounts();
   const address = await player.getAddress();
-  const gameAbi = JSON.parse(await readFile(new URL("../lib/abi/ProofOfLuck.json", import.meta.url), "utf8"));
-  const tokenAbi = JSON.parse(await readFile(new URL("../lib/abi/LuckyToken.json", import.meta.url), "utf8"));
-  const token = new Contract(config.NEXT_PUBLIC_LUCK_TOKEN_ADDRESS!, tokenAbi, rpc);
+  const gameAbi = JSON.parse(await readFile(new URL("../lib/abi/ProofOfLuckV2.json", import.meta.url), "utf8"));
   const game = new Contract(config.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS!, gameAbi, rpc);
   const coordinator = await game.coordinator();
+  const sentCalls: string[] = [];
   // Le slot 0 du mock contient le prochain requestId. Les IDs réels sont des uint256.
   await rpc.send("hardhat_setStorageAt", [coordinator, "0x0", toBeHex(1n << 255n, 32)]);
 
@@ -39,8 +39,15 @@ test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ 
   ]);
   await page.exposeFunction("requestHardhat", async ({ method, params = [] }: WalletRequest) => {
     if (!allowed.has(method)) throw new Error(`Méthode hors scénario : ${method}`);
-    if (method === "eth_sendTransaction" && (params[0] as { from: string }).from.toLowerCase() !== address.toLowerCase()) {
-      throw new Error("Compte de démonstration inattendu.");
+    if (method === "eth_sendTransaction") {
+      const transaction = params[0] as { from: string; to: string; data: string };
+      if (transaction.from.toLowerCase() !== address.toLowerCase() ||
+          transaction.to.toLowerCase() !== config.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS!.toLowerCase()) {
+        throw new Error("Compte ou contrat de démonstration inattendu.");
+      }
+      const call = game.interface.parseTransaction({ data: transaction.data });
+      if (!call) throw new Error("Appel du jeu inconnu.");
+      sentCalls.push(call.name);
     }
     return rpc.send(method, params);
   });
@@ -93,7 +100,7 @@ test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ 
     return faucetStatus.textContent();
   }).toContain("signature refusée");
   await expect(page.locator(".faucet")).toHaveAttribute("data-busy", "false");
-  expect(await token.balanceOf(player)).toBe(0n);
+  expect(await game.balanceOf(player)).toBe(0n);
 
   await rpc.send("evm_setAutomine", [false]);
   try {
@@ -103,20 +110,20 @@ test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ 
       return faucetStatus.textContent();
     }, { timeout: 15_000 }).toContain("transaction envoyée");
     await expect(page.locator(".faucet")).toHaveAttribute("data-busy", "true");
-    expect(await token.balanceOf(player)).toBe(0n);
+    expect(await game.balanceOf(player)).toBe(0n);
     await rpc.send("evm_mine", []);
   } finally {
     await rpc.send("evm_setAutomine", [true]);
   }
   await expect(faucetStatus).toContainText("transaction confirmée", { timeout: 15_000 });
-  expect(await token.balanceOf(player)).toBe(parseEther("100"));
+  expect(await game.balanceOf(player)).toBe(parseEther("100"));
 
-  await page.getByRole("button", { name: "Approuver 10 LUCK" }).click();
-  await expect.poll(async () => {
-    await answer(true);
-    return token.allowance(player, game);
-  }).toBe(parseEther("10"));
-  await page.getByRole("button", { name: "Miser 10 LUCK" }).click();
+  const picker = page.getByRole("combobox", { name: "Montant de la mise" });
+  await expect(picker.locator("option")).toHaveCount(13);
+  await expect(picker.locator('option[value="1000"]')).toBeDisabled();
+  await picker.selectOption("75");
+  await expect(page.getByRole("button", { name: /Approuver/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Miser 75 LUCK" }).click();
   await expect.poll(async () => {
     await answer(true);
     return round.textContent();
@@ -126,27 +133,29 @@ test("faucet, approbation exacte, VRF simulé et retrait sur Hardhat", async ({ 
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 
   const gameId = await game.lastGameOf(player);
-  const requestId = (await game.games(gameId)).requestId;
-  expect((await game.games(gameId)).payoutLuck).toBe(0n);
+  const pendingGame = await game.games(gameId);
+  const requestId = pendingGame.requestId;
+  expect(pendingGame.stakeLuck).toBe(75n);
+  expect(pendingGame.payout).toBe(0n);
+  expect(await game.balanceOf(player)).toBe(parseEther("25"));
+  expect(await game.allowance(player, game)).toBe(0n);
+  expect(sentCalls).toEqual(["claimDaily", "play"]);
   await page.reload();
   await expect(round).toContainText(`Requête VRF n° ${requestId}`);
   const mock = new Contract(coordinator, ["function fulfill(uint256,uint256)"], deployer);
-  await (await mock.fulfill(requestId, 9_830)).wait();
+  await (await mock.fulfill(requestId, 4_000)).wait();
 
-  await expect(page.locator(".wheel-result")).toHaveText("×5 · 50 LUCK");
+  await expect(page.locator(".wheel-result")).toHaveText("×0,7 · 52,5 LUCK");
   await expect(frame).toHaveAttribute("data-busy", "false");
   await expect(page.getByText(/Réponse VRF simulée reçue/)).toBeVisible();
-  expect(await game.credits(player)).toBe(parseEther("50"));
-  await page.getByRole("button", { name: "Retirer les gains" }).click();
-  await expect.poll(async () => {
-    await answer(true);
-    return game.credits(player);
-  }).toBe(0n);
-  await expect(page.locator(".amount")).toContainText("140");
+  expect(await game.balanceOf(player)).toBe(parseEther("77.5"));
+  expect(await game.reservedMaxPayouts()).toBe(0n);
+  await expect(page.getByRole("button", { name: "Retirer les gains" })).toHaveCount(0);
+  await expect(page.locator(".amount")).toContainText("77,5");
+  expect(sentCalls).toEqual(["claimDaily", "play"]);
   await page.getByRole("link", { name: "Journal", exact: true }).click();
   await expect(page).toHaveURL(/\/journal$/, { timeout: 20_000 });
   await expect(page.getByText(/Réponse VRF simulée reçue/)).toBeVisible();
-  await expect(page.getByText(/Retrait des gains · transaction confirmée/)).toBeVisible();
+  await expect(page.getByText(/52,5 LUCK versés au solde/)).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  rpc.destroy();
 });

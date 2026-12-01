@@ -371,6 +371,30 @@ aside {
 .bet-info {
   gap: 12px;
 }
+.stake-choice {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.stake-select {
+  color-scheme: dark;
+  min-height: 39px;
+  max-width: 100%;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid #6b526d;
+  border-radius: 9px;
+  background: #261d31;
+  color: #faf4ff;
+  font: inherit;
+}
+.stake-select:focus-visible {
+  outline: 2px solid #f6a4ef;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .bet-row[data-variable="true"] { flex-wrap: wrap; }
+  .bet-row[data-variable="true"] .bet-button { width: 100%; }
+}
 .muted,
 .fine {
   color: var(--muted);

@@ -19,10 +19,10 @@ Tu contribues à **Proof of Luck**, projet pédagogique de soutenance Alyra, en 
 - Aucun retrait de trésorerie par l'administrateur, aucun mint administrateur illimité, pas de proxy upgradeable.
 - Réserve initiale de **100 000 000 LUCK** sur le contrat de jeu ; plafond d'émission total **110 000 000 LUCK**, dont 10 000 000 disponibles pour les claims du faucet.
 - Faucet : **100 LUCK par adresse toutes les 24 heures**, plafonné par la supply ; ce n'est pas une limitation par personne.
-- Mise fixe de **10 LUCK** ; jusqu'à **10 parties en attente simultanément** ; au plus une partie en attente par adresse.
+- Le déploiement historique utilise une mise fixe de **10 LUCK**. Dans `ProofOfLuckV2`, les mises autorisées sont **10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 700 et 1 000 LUCK**. La limite reste de **10 parties en attente simultanément** et d'une partie par adresse.
 - **AUCUNE session horaire** : chaque mise valide déclenche un tirage individuel via **Chainlink VRF** ; la réponse est asynchrone.
 - Distribution en **LUCK uniquement** avec multiplicateurs fixes de **0,4 à 36** et probabilités documentées dans le cahier des charges ; retour théorique 97,6 %, marge 2,4 % (non garantie).
-- Prouver la solvabilité à chaque nouvelle inscription et après chaque règlement/retrait en tenant compte des créances et du pire gain de chaque partie en attente.
+- Prouver la solvabilité à chaque nouvelle inscription et après chaque règlement en tenant compte du pire gain de chaque partie en attente. Le jeu historique couvre aussi les créances à retirer. Dans `ProofOfLuckV2`, le gain est versé au solde par un transfert ERC-20 interne dans le callback VRF.
 - Aucun résultat, progression blockchain ou preuve VRF ne doit être inventé côté front ; chaque statut doit dériver de transactions, logs, lectures de contrat ou états clairement marqués « en attente ».
 - La roulette animée est uniquement une représentation visuelle du **résultat calculé on-chain**.
 - Les retraits des joueurs ne doivent pas dépendre du pouvoir discrétionnaire d'un administrateur.

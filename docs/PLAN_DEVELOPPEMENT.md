@@ -1,5 +1,7 @@
 # Proof of Luck — Plan de développement avec Codex
 
+Le plan ci-dessous décrit le premier déploiement. Pour `ProofOfLuckV2`, les étapes locales couvrent aussi la sélection d’une mise, le paiement ERC-20 direct, la réservation variable et le coût de gas du callback. Le premier versement Chainlink sur Sepolia a été vérifié dans le reçu de règlement. Les liens de preuve sont dans le [README](../README.md#v2-déployée-sur-sepolia).
+
 ## Phase 0 — cadrer et préparer
 - Lire `AGENTS.md`, `docs/CAHIER_DES_CHARGES.md`, `docs/SECURITE_ET_TESTS.md`.
 - Proposer un plan d'implémentation et lister les décisions manquantes / dépendances réelles (VRF Sepolia, packages, version Hardhat 3, OpenZeppelin 5, TS, React).
