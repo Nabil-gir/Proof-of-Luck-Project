@@ -3,243 +3,194 @@ import { network } from "hardhat";
 
 const { ethers, networkHelpers } = await network.create();
 const luck = ethers.parseEther;
-const stake = luck("10");
-const maxPayout = luck("360");
+const keyHash = ethers.id("VRF Hardhat");
+const stakes = [10n, 20n, 30n, 50n, 75n, 100n, 150n, 200n, 300n, 400n, 500n, 700n, 1000n];
 
 async function deployGame() {
-  const [holder, ...players] = await ethers.getSigners();
-  const token = await ethers.deployContract("LuckyToken", [holder]);
+  const [deployer, alice, bob] = await ethers.getSigners();
   const vrf = await ethers.deployContract("MockVrfCoordinator");
-  const keyHash = ethers.id("VRF Hardhat");
-  const game = await ethers.deployContract("ProofOfLuck", [token, vrf, keyHash, 1n]);
-  return { token, vrf, game, holder, players, keyHash };
+  const game = await ethers.deployContract("ProofOfLuck", [vrf, keyHash, 1n]);
+  return { deployer, alice, bob, vrf, game };
 }
 
-type Fixture = Awaited<ReturnType<typeof deployGame>>;
-
-async function preparePlayers({ token, game, players }: Fixture, count: number) {
-  for (const player of players.slice(0, count)) {
-    await token.connect(player).claimDaily();
-    await token.connect(player).approve(game, stake);
-  }
-}
-
-async function expectCoverage({ token, game }: Fixture) {
-  const pending = await game.pendingGames();
-  expect(pending).to.be.at.most(10n);
-  expect(await game.reservedMaxPayouts()).to.equal(pending * maxPayout);
-  expect(await token.balanceOf(game)).to.be.at.least(await game.totalCredits() + pending * maxPayout);
+async function deployWithPlayers(reserve: bigint) {
+  const [deployer, ...accounts] = await ethers.getSigners();
+  const players = accounts.slice(0, 11);
+  const vrf = await ethers.deployContract("MockVrfCoordinator");
+  const game = await ethers.deployContract("ProofOfLuckFixture", [vrf, keyHash, players.map((player) => player.address), reserve]);
+  return { deployer, players, vrf, game };
 }
 
 describe("ProofOfLuck", function () {
-  it("vérifie la configuration et conserve les permissions en dehors du jeu", async function () {
-    const { token, vrf, game, holder, keyHash } = await networkHelpers.loadFixture(deployGame);
-    expect(await game.luck()).to.equal(await token.getAddress());
+  it("crée la réserve dans le jeu et conserve le faucet ERC-20 sans privilège", async function () {
+    const { game, vrf, deployer, alice } = await networkHelpers.loadFixture(deployGame);
+    expect(await game.stakeOptions()).to.deep.equal(stakes);
+    expect(await game.balanceOf(game)).to.equal(luck("100000000"));
+    expect(await game.balanceOf(deployer)).to.equal(0n);
+    expect(await game.cap()).to.equal(luck("110000000"));
     expect(await game.coordinator()).to.equal(await vrf.getAddress());
-    expect(await game.subscriptionId()).to.equal(1n);
-    for (const name of ["owner", "setCoordinator", "pause", "cancel", "upgradeTo", "withdrawTreasury"]) {
-      expect(game.interface.hasFunction(name), name).to.equal(false);
+    for (const method of ["owner", "withdraw", "setCoordinator", "mint", "upgradeTo"]) {
+      expect(game.interface.hasFunction(method), method).to.equal(false);
     }
 
-    await expect(ethers.deployContract("ProofOfLuck", [holder, vrf, keyHash, 1n]))
-      .to.be.revertedWithCustomError(game, "InvalidConfiguration");
-    await expect(ethers.deployContract("ProofOfLuck", [token, holder, keyHash, 1n]))
-      .to.be.revertedWithCustomError(game, "InvalidConfiguration");
-    await expect(ethers.deployContract("ProofOfLuck", [token, vrf, ethers.ZeroHash, 1n]))
-      .to.be.revertedWithCustomError(game, "InvalidConfiguration");
-    await expect(ethers.deployContract("ProofOfLuck", [token, vrf, keyHash, 0n]))
-      .to.be.revertedWithCustomError(game, "InvalidConfiguration");
+    await expect(game.connect(alice).transferFrom(game, alice, 1n))
+      .to.be.revertedWithCustomError(game, "ERC20InsufficientAllowance");
+    await game.connect(alice).claimDaily();
+    expect(await game.balanceOf(alice)).to.equal(luck("100"));
+    expect(await game.balanceOf(game)).to.equal(luck("100000000"));
+    await expect(game.connect(alice).claimDaily()).to.be.revertedWithCustomError(game, "ClaimTooEarly");
   });
 
-  it("conserve tous les seuils et un retour théorique de 97,6 %", async function () {
-    const { game } = await networkHelpers.loadFixture(deployGame);
-    const weights = [4000, 2500, 1500, 1000, 500, 300, 150, 40, 10];
-    const prizes = [4, 7, 10, 15, 20, 30, 50, 100, 360];
-    let threshold = 0;
-    let total = 0;
-    for (const [index, weight] of weights.entries()) {
-      expect(await game.payoutFromWord(threshold)).to.equal(BigInt(prizes[index]));
-      expect(await game.payoutFromWord(threshold + weight - 1)).to.equal(BigInt(prizes[index]));
-      threshold += weight;
-      total += weight * prizes[index];
+  it("refuse un coordinateur invalide et des paramètres VRF absents", async function () {
+    const { deployer, game, vrf } = await networkHelpers.loadFixture(deployGame);
+    for (const args of [[deployer, keyHash, 1n], [vrf, ethers.ZeroHash, 1n], [vrf, keyHash, 0n]] as const) {
+      await expect(ethers.deployContract("ProofOfLuck", [...args]))
+        .to.be.revertedWithCustomError(game, "InvalidConfiguration");
     }
-    expect(threshold).to.equal(10_000);
-    expect(total).to.equal(97_600);
-    expect(await game.payoutFromWord(19_990)).to.equal(360n);
-    expect(await game.payoutFromWord(ethers.MaxUint256)).to.equal(
-      await game.payoutFromWord(ethers.MaxUint256 % 10_000n),
-    );
   });
 
-  it("refuse 349 LUCK de réserve libre, accepte 350 et couvre le gain maximal", async function () {
-    const fixture = await networkHelpers.loadFixture(deployGame);
-    const { token, game, vrf, holder, players: [alice, bob] } = fixture;
-    await preparePlayers(fixture, 2);
-    await token.connect(holder).transfer(game, luck("349"));
+  it("prélève une mise de 75 LUCK sans allowance et paie exactement 52,5 LUCK", async function () {
+    const { game, vrf, alice } = await networkHelpers.loadFixture(deployGame);
+    const address = await game.getAddress();
+    await game.connect(alice).claimDaily();
+    await expect(game.connect(alice).play(0)).to.be.revertedWithCustomError(game, "InvalidStake").withArgs(0);
+    await expect(game.connect(alice).play(25)).to.be.revertedWithCustomError(game, "InvalidStake").withArgs(25);
+    await expect(game.connect(alice).play(1001)).to.be.revertedWithCustomError(game, "InvalidStake").withArgs(1001);
+    await expect(game.connect(alice).play(150)).to.be.revertedWithCustomError(game, "ERC20InsufficientBalance");
 
-    await expect(game.connect(alice).play())
-      .to.be.revertedWithCustomError(game, "InsufficientReserve").withArgs(luck("359"), maxPayout);
-    expect(await token.balanceOf(alice)).to.equal(luck("100"));
-    expect(await token.allowance(alice, game)).to.equal(stake);
-    expect(await game.pendingGames()).to.equal(0n);
+    expect(await game.allowance(alice, game)).to.equal(0n);
+    await expect(game.connect(alice).play(75))
+      .to.emit(game, "Transfer").withArgs(alice.address, address, luck("75"))
+      .and.to.emit(game, "GameRequested").withArgs(1n, alice.address, 1n, 75n);
+    expect(await game.reservedMaxPayouts()).to.equal(luck("2700"));
+    expect(await game.balanceOf(alice)).to.equal(luck("25"));
+    expect(await vrf.limits(1n)).to.equal(400_000n);
+    await expect(game.connect(alice).play(10))
+      .to.be.revertedWithCustomError(game, "GameAlreadyPending").withArgs(1n);
+
+    await expect(vrf.fulfill(1n, 4000))
+      .to.emit(game, "Transfer").withArgs(address, alice.address, luck("52.5"))
+      .and.to.emit(game, "GameSettled").withArgs(1n, alice.address, 1n, 7n, luck("52.5"));
+    expect(await game.balanceOf(alice)).to.equal(luck("77.5"));
+    expect((await game.games(1)).payout).to.equal(luck("52.5"));
+    expect(await game.reservedMaxPayouts()).to.equal(0n);
+    expect(await game.allowance(alice, game)).to.equal(0n);
+    await game.connect(alice).play(50);
+    expect(await game.lastGameOf(alice)).to.equal(2n);
+  });
+
+  it("exige 35 000 LUCK libres pour une mise de 1 000 et peut payer un wallet vidé par la mise", async function () {
+    const { game, vrf, players: [alice] } = await deployWithPlayers(luck("34999"));
+    await expect(game.connect(alice).play(1000)).to.be.revertedWithCustomError(game, "InsufficientReserve")
+      .withArgs(luck("35999"), luck("36000"));
+    expect(await game.balanceOf(alice)).to.equal(luck("1000"));
     expect(await vrf.nextRequestId()).to.equal(1n);
 
-    await token.connect(holder).transfer(game, luck("1"));
-    await expect(game.connect(alice).play())
-      .to.emit(game, "GameRequested").withArgs(1n, alice.address, 1n);
-    expect(await vrf.limits(1n)).to.equal(400_000n);
-    expect(await token.allowance(alice, game)).to.equal(0n);
-    await expectCoverage(fixture);
+    await game.transfer(game, luck("1"));
+    await game.connect(alice).play(1000);
+    expect(await game.balanceOf(alice)).to.equal(0n);
+    expect(await game.balanceOf(game)).to.equal(luck("36000"));
     await vrf.fulfill(1n, 9_999);
-    await expectCoverage(fixture);
-    expect(await game.totalCredits()).to.equal(maxPayout);
-
-    // Une créance déjà gagnée reste réservée tant qu'elle n'a pas été retirée.
-    await expect(game.connect(bob).play()).to.be.revertedWithCustomError(game, "InsufficientReserve");
-    await expect(game.connect(holder).withdraw()).to.be.revertedWithCustomError(game, "NoCredit");
-    await expect(game.connect(alice).withdraw()).to.emit(game, "CreditWithdrawn")
-      .withArgs(alice.address, maxPayout);
-    expect(await token.balanceOf(game)).to.equal(0n);
-    expect(await token.balanceOf(alice)).to.equal(luck("450"));
-    await expect(game.connect(alice).withdraw()).to.be.revertedWithCustomError(game, "NoCredit");
-    await expectCoverage(fixture);
+    expect(await game.balanceOf(alice)).to.equal(luck("36000"));
+    expect(await game.balanceOf(game)).to.equal(0n);
+    expect(await game.reservedMaxPayouts()).to.equal(0n);
   });
 
-  it("borne dix requêtes et règle dix gains ×36 même si les réponses arrivent à l'envers", async function () {
-    const fixture = await networkHelpers.loadFixture(deployGame);
-    const { token, game, vrf, players } = fixture;
-    await token.transfer(game, luck("3500"));
-    await preparePlayers(fixture, 11);
-
+  it("paye dix gains maximaux dans l’ordre inverse et refuse une onzième demande", async function () {
+    const { game, vrf, players } = await deployWithPlayers(luck("350000"));
     for (const [index, player] of players.slice(0, 10).entries()) {
-      const id = BigInt(index + 1);
-      await expect(game.connect(player).play()).to.emit(game, "GameRequested").withArgs(id, player.address, id);
-      await expectCoverage(fixture);
+      await game.connect(player).play(1000);
+      expect(await game.reservedMaxPayouts()).to.equal(BigInt(index + 1) * luck("36000"));
+      expect(await game.balanceOf(game)).to.be.at.least(await game.reservedMaxPayouts());
     }
-    await expect(game.connect(players[0]).play())
-      .to.be.revertedWithCustomError(game, "GameAlreadyPending").withArgs(1n);
-    await expect(game.connect(players[10]).play()).to.be.revertedWithCustomError(game, "PendingLimitReached");
-    expect(await game.reservedMaxPayouts()).to.equal(luck("3600"));
+    await expect(game.connect(players[10]).play(1000)).to.be.revertedWithCustomError(game, "PendingLimitReached");
 
     for (let index = 9; index >= 0; index--) {
-      const id = BigInt(index + 1);
-      await expect(vrf.fulfill(id, 9_990)).to.emit(game, "GameSettled").withArgs(id, players[index].address, id, 360);
-      await expectCoverage(fixture);
-      expect(await game.credits(players[index])).to.equal(maxPayout);
+      await vrf.fulfill(BigInt(index + 1), 9_990);
+      expect(await game.balanceOf(players[index])).to.equal(luck("36000"));
+      expect(await game.balanceOf(game)).to.equal(await game.reservedMaxPayouts());
     }
-    for (const player of players.slice(0, 10)) {
-      await game.connect(player).withdraw();
-      await expectCoverage(fixture);
-    }
-    expect(await game.totalCredits()).to.equal(0n);
-    expect(await token.balanceOf(game)).to.equal(0n);
+    expect(await game.pendingGames()).to.equal(0n);
+    expect(await game.balanceOf(game)).to.equal(0n);
   });
 
-  it("isole la requête d'un refus du coordinateur et refuse les callbacks étrangers", async function () {
-    const fixture = await networkHelpers.loadFixture(deployGame);
-    const { token, game, vrf, players: [alice, bob] } = fixture;
-    await token.transfer(game, luck("1000"));
-    await preparePlayers(fixture, 1);
-    await vrf.setRejectRequests(true);
-    await expect(game.connect(alice).play()).to.be.revertedWithCustomError(vrf, "RequestsUnavailable");
-    expect(await token.balanceOf(game)).to.equal(luck("1000"));
-    expect(await game.lastGameOf(alice)).to.equal(0n);
-    expect(await token.allowance(alice, game)).to.equal(stake);
+  it("annule les mises rejetées et empêche un deuxième paiement ou un callback étranger", async function () {
+    const { game, vrf, alice, bob } = await networkHelpers.loadFixture(deployGame);
+    await game.connect(alice).claimDaily();
+    await game.connect(bob).claimDaily();
 
+    await vrf.setRejectRequests(true);
+    await expect(game.connect(alice).play(100)).to.be.revertedWithCustomError(vrf, "RequestsUnavailable");
+    expect(await game.balanceOf(alice)).to.equal(luck("100"));
+    expect(await game.reservedMaxPayouts()).to.equal(0n);
     await vrf.setRejectRequests(false);
-    await game.connect(alice).play();
-    await expect(game.connect(bob).rawFulfillRandomWords(1n, [9_999n]))
+    await game.connect(alice).play(100);
+
+    const vrfAddress = await vrf.getAddress();
+    await networkHelpers.setStorageAt(vrfAddress, 0n, 1n);
+    await expect(game.connect(bob).play(20)).to.be.revertedWithCustomError(game, "DuplicateRequest").withArgs(1n);
+    expect(await game.balanceOf(bob)).to.equal(luck("100"));
+    await expect(game.connect(bob).rawFulfillRandomWords(1n, [9999]))
       .to.be.revertedWithCustomError(game, "OnlyCoordinatorCanFulfill");
-    const address = await vrf.getAddress();
-    await networkHelpers.setBalance(address, luck("1"));
-    const coordinator = await ethers.getImpersonatedSigner(address);
-    await game.connect(coordinator).rawFulfillRandomWords(987n, [9_999n]);
+
+    await networkHelpers.setBalance(vrfAddress, luck("1"));
+    const coordinator = await ethers.getImpersonatedSigner(vrfAddress);
+    await game.connect(coordinator).rawFulfillRandomWords(2n, [9999]);
     await game.connect(coordinator).rawFulfillRandomWords(1n, []);
     expect(await game.pendingGames()).to.equal(1n);
-    expect(await game.credits(alice)).to.equal(0n);
-    await vrf.fulfill(1n, 4_000);
-    await vrf.fulfill(1n, 9_999);
-    expect(await game.credits(alice)).to.equal(luck("7"));
-    expect(await game.totalCredits()).to.equal(luck("7"));
-    await expectCoverage(fixture);
+    await vrf.fulfill(1n, 0n);
+    await vrf.fulfill(1n, 9999n);
+    expect(await game.balanceOf(alice)).to.equal(luck("40"));
+    expect(await game.pendingGames()).to.equal(0n);
   });
 
-  it("permet de rejouer et de retirer un ancien gain pendant une nouvelle attente", async function () {
-    const fixture = await networkHelpers.loadFixture(deployGame);
-    const { token, game, vrf, players: [alice] } = fixture;
-    await token.transfer(game, luck("1000"));
-    await preparePlayers(fixture, 1);
-    await game.connect(alice).play();
-    await vrf.fulfill(1n, 6_500);
-    await token.connect(alice).approve(game, stake);
-    await game.connect(alice).play();
-    await game.connect(alice).withdraw();
-    expect(await game.pendingGames()).to.equal(1n);
-    expect(await game.lastGameOf(alice)).to.equal(2n);
-    expect(await token.balanceOf(alice)).to.equal(luck("90"));
-    await expectCoverage(fixture);
-  });
-
-  it("annule une mise si le coordinateur réutilise un identifiant", async function () {
-    const fixture = await networkHelpers.loadFixture(deployGame);
-    const { token, game, vrf, players: [alice, bob] } = fixture;
-    await token.transfer(game, luck("1000"));
-    await preparePlayers(fixture, 2);
-    await game.connect(alice).play();
-    // Le premier slot du mock contient nextRequestId.
-    await networkHelpers.setStorageAt(await vrf.getAddress(), 0n, 1n);
-    await expect(game.connect(bob).play()).to.be.revertedWithCustomError(game, "DuplicateRequest").withArgs(1n);
-    expect(await token.balanceOf(bob)).to.equal(luck("100"));
-    expect(await game.gameByRequest(1n)).to.equal(1n);
-    expect(await game.pendingGames()).to.equal(1n);
-    await expectCoverage(fixture);
-  });
-
-  it("conserve les réserves et les crédits après 80 actions enchaînées", async function () {
+  it("garde le même barème et la réserve correcte pendant une suite de mises variables", async function () {
     this.timeout(25_000);
-    const fixture = await networkHelpers.loadFixture(deployGame);
-    const { token, game, vrf, players } = fixture;
-    const actors = players.slice(0, 8);
-    await token.transfer(game, luck("4000"));
-    await preparePlayers(fixture, actors.length);
-    let treasury = luck("4000");
-    const pending = new Map<string, bigint>();
-    const credits = new Map<string, bigint>();
-    let seed = 5262;
-    let gameId = 0n;
-
+    const { game, vrf, players } = await deployWithPlayers(luck("360000"));
+    const weights = [4000, 2500, 1500, 1000, 500, 300, 150, 40, 10];
+    const multipliers = [4n, 7n, 10n, 15n, 20n, 30n, 50n, 100n, 360n];
+    let threshold = 0;
+    let total = 0n;
+    for (const [index, weight] of weights.entries()) {
+      const multiplier = multipliers[index];
+      expect(await game.multiplierFromWord(threshold)).to.equal(multiplier);
+      expect(await game.multiplierFromWord(threshold + weight - 1)).to.equal(multiplier);
+      total += BigInt(weight) * multiplier;
+      threshold += weight;
+    }
+    expect(threshold).to.equal(10_000);
+    expect(total).to.equal(97_600n);
+    const pending = new Map<string, { id: bigint; amount: bigint }>();
+    let treasury = luck("360000");
+    let seed = 164651;
+    let lastId = 0n;
     for (let step = 0; step < 80; step++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const player = actors[(seed >>> 8) % actors.length];
-      const request = pending.get(player.address);
-      const credit = credits.get(player.address) ?? 0n;
-      if (request !== undefined && seed % 3 !== 0) {
-        const [word, amount] = seed % 2 === 0 ? [9_999, maxPayout] : [0, luck("4")];
-        await vrf.fulfill(request, word);
+      const player = players[(seed >>> 8) % 8];
+      const existing = pending.get(player.address);
+      if (existing) {
+        const maximum = seed % 3 === 0;
+        const payout = maximum ? 36n * existing.amount : existing.amount * 4n / 10n;
+        const balance = await game.balanceOf(player);
+        await vrf.fulfill(existing.id, maximum ? 9999 : 0);
+        expect(await game.balanceOf(player)).to.equal(balance + payout);
+        treasury -= payout;
         pending.delete(player.address);
-        credits.set(player.address, credit + amount);
-      } else if (credit > 0n && seed % 2 === 0) {
-        await game.connect(player).withdraw();
-        credits.delete(player.address);
-        treasury -= credit;
-      } else if (request === undefined && await token.balanceOf(player) >= stake) {
-        await token.connect(player).approve(game, stake);
-        const due = [...credits.values()].reduce((sum, amount) => sum + amount, 0n);
-        const needed = due + BigInt(pending.size + 1) * maxPayout;
-        if (treasury + stake < needed) {
-          await expect(game.connect(player).play()).to.be.revertedWithCustomError(game, "InsufficientReserve");
-        } else {
-          await game.connect(player).play();
-          pending.set(player.address, ++gameId);
-          treasury += stake;
+      } else {
+        const stake = stakes[seed % stakes.length];
+        const amount = stake * luck("1");
+        const reserved = [...pending.values()].reduce((sum, round) => sum + round.amount * 36n, 0n);
+        if (await game.balanceOf(player) >= amount && treasury >= reserved + amount * 35n) {
+          await game.connect(player).play(stake);
+          pending.set(player.address, { id: ++lastId, amount });
+          treasury += amount;
         }
       }
-
-      expect(await token.balanceOf(game)).to.equal(treasury);
       expect(await game.pendingGames()).to.equal(BigInt(pending.size));
-      expect(await game.totalCredits()).to.equal([...credits.values()].reduce((sum, amount) => sum + amount, 0n));
-      expect(await game.credits(player)).to.equal(credits.get(player.address) ?? 0n);
-      await expectCoverage(fixture);
+      expect(await game.balanceOf(game)).to.equal(treasury);
+      const reserved = [...pending.values()].reduce((sum, round) => sum + round.amount * 36n, 0n);
+      expect(await game.reservedMaxPayouts()).to.equal(reserved);
+      expect(treasury).to.be.at.least(reserved);
     }
   });
 });

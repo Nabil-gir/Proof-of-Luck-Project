@@ -111,7 +111,6 @@ nav,
 .rules-link,
 .text-link,
 .panel-head,
-.credit,
 .balance-status,
 .network,
 .wallet-button,
@@ -392,8 +391,8 @@ aside {
   outline-offset: 2px;
 }
 @media (max-width: 480px) {
-  .bet-row[data-variable="true"] { flex-wrap: wrap; }
-  .bet-row[data-variable="true"] .bet-button { width: 100%; }
+  .bet-row { flex-wrap: wrap; }
+  .bet-row .bet-button { width: 100%; }
 }
 .muted,
 .fine {
@@ -402,16 +401,9 @@ aside {
 .small,
 .fine,
 .game-status,
-.credit,
 .balance-status {
   font-size: 0.84rem;
 }
-.bet-value {
-  font-size: 1.4rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-.bet-value span,
 .amount span {
   font-size: 0.84rem;
   font-weight: 650;
@@ -534,27 +526,6 @@ button.bet-button:disabled {
   width: 6px;
   border-radius: 50%;
   background: #a798ab;
-}
-.credit {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-  gap: 8px;
-  color: var(--muted);
-}
-.credit strong {
-  margin-left: auto;
-  font-weight: 550;
-  color: #dfd7e2;
-}
-.credit button {
-  color: #b5a8bf;
-  border: 1px solid #403549;
-  background: #29232e;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
 }
 .faucet {
   background:

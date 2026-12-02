@@ -14,12 +14,12 @@ const existing = await readFile(config, "utf8").catch((error: NodeJS.ErrnoExcept
   throw error;
 });
 if (existing && !existing.startsWith(marker + "\n")) {
-  throw new Error("Le fichier .env.development.local existe déjà. Conserve tes variables et ajoute les adresses manuellement.");
+  throw new Error("Le fichier .env.development.local existe déjà. Conserve tes variables et configure le contrat manuellement.");
 }
 
 const [deployer] = await ethers.getSigners();
 const coordinator = await ethers.deployContract("MockVrfCoordinator");
-const game = await ethers.deployContract("ProofOfLuckV2", [
+const game = await ethers.deployContract("ProofOfLuck", [
   coordinator,
   ethers.id("VRF Hardhat"),
   1n,
@@ -34,7 +34,6 @@ const gameAddress = await game.getAddress();
 await writeFile(config, [
   marker,
   "NEXT_PUBLIC_PROOF_OF_LUCK_NETWORK=local",
-  `NEXT_PUBLIC_LUCK_TOKEN_ADDRESS=${gameAddress}`,
   `NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS=${gameAddress}`,
   "",
 ].join("\n"));

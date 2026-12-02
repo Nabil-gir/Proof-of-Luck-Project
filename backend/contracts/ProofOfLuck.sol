@@ -1,90 +1,99 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IVrfCoordinatorV2Plus} from "./IVrfCoordinatorV2Plus.sol";
+import {LuckyToken} from "./LuckyToken.sol";
 
-/// @title Proof of Luck
-/// @notice Une mise de 10 LUCK déclenche une requête Chainlink VRF individuelle.
-/// @dev Le solde couvre les crédits et 360 LUCK par partie en attente.
-contract ProofOfLuck is ReentrancyGuard {
-    using SafeERC20 for IERC20;
-
-    uint256 public constant STAKE = 10 ether;
-    uint256 public constant MAX_PAYOUT = 360 ether;
+/// @title Proof of Luck — mise directe
+/// @notice Le jeton LUCK, la réserve et le règlement partagent le même registre ERC-20.
+/// @dev Le solde de la réserve couvre la somme des gains maximaux des parties en attente.
+contract ProofOfLuck is LuckyToken, ReentrancyGuard {
     uint256 public constant MAX_PENDING = 10;
+    uint256 public constant MAX_MULTIPLIER = 36;
     uint16 public constant REQUEST_CONFIRMATIONS = 5;
     uint32 public constant CALLBACK_GAS_LIMIT = 400_000;
 
     bytes4 private constant VRF_EXTRA_ARGS_V1 = bytes4(keccak256("VRF ExtraArgsV1"));
 
-    IERC20 public immutable luck;
     IVrfCoordinatorV2Plus public immutable coordinator;
     bytes32 public immutable keyHash;
     uint256 public immutable subscriptionId;
 
     struct Game {
         address player;
-        uint16 payoutLuck; // Zéro tant que le tirage est attendu, en LUCK entiers.
+        uint16 stakeLuck;
+        uint16 multiplierTenths; // Zéro tant que le tirage est attendu.
         uint256 requestId;
     }
 
     uint256 public lastGameId;
     uint256 public pendingGames;
-    uint256 public totalCredits;
-    mapping(uint256 gameId => Game game) public games;
+    uint256 public reservedMaxPayouts;
+    mapping(uint256 gameId => Game game) private _games;
     mapping(uint256 requestId => uint256 gameId) public gameByRequest;
     mapping(address player => uint256 gameId) public lastGameOf;
-    mapping(address player => uint256 amount) public credits;
 
     error InvalidConfiguration();
+    error InvalidStake(uint16 stakeLuck);
     error GameAlreadyPending(uint256 gameId);
     error PendingLimitReached();
     error InsufficientReserve(uint256 balance, uint256 obligations);
     error DuplicateRequest(uint256 requestId);
     error OnlyCoordinatorCanFulfill(address caller, address expected);
-    error NoCredit();
 
-    event GameRequested(uint256 indexed gameId, address indexed player, uint256 indexed requestId);
-    event GameSettled(uint256 indexed gameId, address indexed player, uint256 indexed requestId, uint16 payoutLuck);
-    event CreditWithdrawn(address indexed player, uint256 amount);
+    event GameRequested(uint256 indexed gameId, address indexed player, uint256 indexed requestId, uint16 stakeLuck);
+    event GameSettled(
+        uint256 indexed gameId, address indexed player, uint256 indexed requestId, uint16 multiplierTenths, uint256 payout
+    );
 
-    /// @param token Contrat LuckyToken déployé avec la réserve initiale.
-    /// @param vrf Coordinateur VRF v2.5 qui vérifiera et livrera les réponses.
+    /// @param vrf Coordinateur VRF v2.5 autorisé à livrer les réponses.
     /// @param gasLane Hash de la clé VRF fourni par Chainlink sur ce réseau.
     /// @param subId Abonnement à débiter en ETH natif de test.
-    constructor(IERC20 token, IVrfCoordinatorV2Plus vrf, bytes32 gasLane, uint256 subId) {
-        if (address(token).code.length == 0 || address(vrf).code.length == 0 || gasLane == bytes32(0) || subId == 0) {
-            revert InvalidConfiguration();
-        }
-        luck = token;
+    constructor(IVrfCoordinatorV2Plus vrf, bytes32 gasLane, uint256 subId) LuckyToken(address(this)) {
+        if (
+            (block.chainid != 11155111 && block.chainid != 31337) ||
+            address(vrf).code.length == 0 || gasLane == bytes32(0) || subId == 0
+        ) revert InvalidConfiguration();
         coordinator = vrf;
         keyHash = gasLane;
         subscriptionId = subId;
     }
 
-    /// @notice Montant réservé aux tirages dont le gain reste inconnu.
-    function reservedMaxPayouts() public view returns (uint256) {
-        return pendingGames * MAX_PAYOUT;
+    /// @notice Montants de mise immuables, exprimés en LUCK entiers.
+    function stakeOptions() public pure returns (uint16[13] memory) {
+        return [uint16(10), 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 700, 1000];
     }
 
-    /// @notice Transfère la mise, réserve le gain maximal et inscrit une requête VRF.
-    /// @dev L'échec d'une étape annule la mise, y compris le transfert et la réservation.
-    function play() external nonReentrant returns (uint256 gameId) {
+    /// @notice Renvoie les paramètres de la partie et son gain exact en unités ERC-20.
+    function games(uint256 gameId)
+        external view returns (address player, uint16 stakeLuck, uint16 multiplierTenths, uint256 requestId, uint256 payout)
+    {
+        Game storage game = _games[gameId];
+        return (game.player, game.stakeLuck, game.multiplierTenths, game.requestId, _payout(game.stakeLuck, game.multiplierTenths));
+    }
+
+    /// @notice Prélève la mise du signataire et démarre un tirage individuel.
+    /// @dev Une requête VRF rejetée annule aussi le débit et la réservation.
+    /// @param stakeLuck Montant en LUCK entiers, choisi parmi les montants autorisés.
+    function play(uint16 stakeLuck) external nonReentrant returns (uint256 gameId) {
+        if (!_isAllowedStake(stakeLuck)) revert InvalidStake(stakeLuck);
+
         uint256 previous = lastGameOf[msg.sender];
-        if (previous != 0 && games[previous].payoutLuck == 0) revert GameAlreadyPending(previous);
+        if (previous != 0 && _games[previous].multiplierTenths == 0) revert GameAlreadyPending(previous);
         if (pendingGames >= MAX_PENDING) revert PendingLimitReached();
 
-        luck.safeTransferFrom(msg.sender, address(this), STAKE);
-        ++pendingGames;
-        uint256 obligations = totalCredits + reservedMaxPayouts();
-        uint256 balance = luck.balanceOf(address(this));
+        uint256 amount = uint256(stakeLuck) * 1 ether;
+        _transfer(msg.sender, address(this), amount);
+        uint256 obligations = reservedMaxPayouts + amount * MAX_MULTIPLIER;
+        uint256 balance = balanceOf(address(this));
         if (balance < obligations) revert InsufficientReserve(balance, obligations);
 
+        reservedMaxPayouts = obligations;
+        ++pendingGames;
         gameId = ++lastGameId;
         lastGameOf[msg.sender] = gameId;
+
         uint256 requestId = coordinator.requestRandomWords(
             IVrfCoordinatorV2Plus.RandomWordsRequest({
                 keyHash: keyHash,
@@ -96,45 +105,35 @@ contract ProofOfLuck is ReentrancyGuard {
             })
         );
         if (gameByRequest[requestId] != 0) revert DuplicateRequest(requestId);
-        games[gameId] = Game(msg.sender, 0, requestId);
+        _games[gameId] = Game(msg.sender, stakeLuck, 0, requestId);
         gameByRequest[requestId] = gameId;
-        emit GameRequested(gameId, msg.sender, requestId);
+        emit GameRequested(gameId, msg.sender, requestId, stakeLuck);
     }
 
-    /// @notice Point d'entrée VRF v2.5. Le coordinateur fixé au déploiement est seul autorisé.
-    /// @dev Une requête inconnue, déjà réglée ou sans un mot exact ne change aucun état.
-    ///      Les écritures sont bornées et le règlement n'appelle aucun autre contrat.
+    /// @notice Règle la partie et verse le gain au solde ERC-20 du joueur en une opération.
+    /// @dev Le coordinateur est immuable. Le paiement utilise uniquement le registre interne.
     function rawFulfillRandomWords(uint256 requestId, uint256[] calldata randomWords) external {
         if (msg.sender != address(coordinator)) revert OnlyCoordinatorCanFulfill(msg.sender, address(coordinator));
         uint256 gameId = gameByRequest[requestId];
         if (gameId == 0 || randomWords.length != 1) return;
 
-        Game storage game = games[gameId];
-        if (game.payoutLuck != 0) return;
+        Game storage game = _games[gameId];
+        if (game.multiplierTenths != 0) return;
 
-        uint16 payout = payoutFromWord(randomWords[0]);
-        game.payoutLuck = payout;
+        uint16 multiplier = multiplierFromWord(randomWords[0]);
+        uint256 amount = uint256(game.stakeLuck) * 1 ether;
+        uint256 payout = _payout(game.stakeLuck, multiplier);
+
+        game.multiplierTenths = multiplier;
         --pendingGames;
-        uint256 amount = uint256(payout) * 1 ether;
-        credits[game.player] += amount;
-        totalCredits += amount;
-        emit GameSettled(gameId, game.player, requestId, payout);
+        reservedMaxPayouts -= amount * MAX_MULTIPLIER;
+        _transfer(address(this), game.player, payout);
+        emit GameSettled(gameId, game.player, requestId, multiplier, payout);
     }
 
-    /// @notice Retire le crédit LUCK de l'appelant, y compris pendant une autre partie.
-    function withdraw() external nonReentrant {
-        uint256 amount = credits[msg.sender];
-        if (amount == 0) revert NoCredit();
-
-        credits[msg.sender] = 0;
-        totalCredits -= amount;
-        luck.safeTransfer(msg.sender, amount);
-        emit CreditWithdrawn(msg.sender, amount);
-    }
-
-    /// @notice Applique les seuils fixes du barème à un mot VRF, en LUCK entiers.
+    /// @notice Renvoie le multiplicateur en dixièmes, à partir du mot VRF.
     /// @dev Le modulo donne à chaque case un écart absolu inférieur à 1 / 2**256.
-    function payoutFromWord(uint256 word) public pure returns (uint16) {
+    function multiplierFromWord(uint256 word) public pure returns (uint16) {
         uint256 bucket = word % 10_000;
         if (bucket < 4_000) return 4;
         if (bucket < 6_500) return 7;
@@ -145,5 +144,17 @@ contract ProofOfLuck is ReentrancyGuard {
         if (bucket < 9_950) return 50;
         if (bucket < 9_990) return 100;
         return 360;
+    }
+
+    function _isAllowedStake(uint16 stakeLuck) private pure returns (bool) {
+        uint16[13] memory options = stakeOptions();
+        for (uint256 i = 0; i < options.length; ++i) {
+            if (options[i] == stakeLuck) return true;
+        }
+        return false;
+    }
+
+    function _payout(uint16 stakeLuck, uint16 multiplierTenths) private pure returns (uint256) {
+        return uint256(stakeLuck) * 1 ether * multiplierTenths / 10;
     }
 }

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   Activity,
-  ArrowDownToLine,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -80,12 +79,12 @@ function Header({ view }: { view: View }) {
 
 function Roulette() {
   const {
-    round, activity, canPlay, playAction, playBlock, player, direct, options,
+    round, activity, canPlay, playBlock, player, options,
     selectedStake, canSelectStake, setStakeChoice, execute,
   } = useGame();
-  const transaction = activity?.action === "play" || activity?.action === "approve" ? activity : undefined;
+  const transaction = activity?.action === "play" ? activity : undefined;
   const active = transaction?.phase === "signature" || transaction?.phase === "broadcast";
-  const status = roundStatus(round, isLocalGame, direct);
+  const status = roundStatus(round, isLocalGame);
   const message =
     transaction && (active || transaction.phase === "rejected" || transaction.phase === "failed")
       ? transaction.message
@@ -115,45 +114,36 @@ function Roulette() {
           </output>
         )}
       </div>
-      <div className="bet-row" data-variable={direct}>
+      <div className="bet-row">
         <div className="bet-info">
           <span className="icon-tile orange">
             <Ticket />
           </span>
-          {direct ? (
-            <label className="stake-choice">
-              <span className="muted small">Montant de la mise</span>
-              <select
-                className="stake-select"
-                value={selectedStake.toString()}
-                onChange={(event) => setStakeChoice(BigInt(event.target.value))}
-                disabled={!canSelectStake}
-              >
-                {options.map((amount) => (
-                  <option
-                    key={amount.toString()}
-                    value={amount.toString()}
-                    disabled={!!player && (
-                      amount * luckUnit > player.balance || amount * luckUnit * 35n > player.freeReserve
-                    )}
-                  >
-                    {number.format(amount)} LUCK
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : <div>
-            <p className="muted small">Mise fixe</p>
-            <p className="bet-value">
-              10 <span>LUCK</span>
-            </p>
-          </div>}
+          <label className="stake-choice">
+            <span className="muted small">Montant de la mise</span>
+            <select
+              className="stake-select"
+              value={selectedStake.toString()}
+              onChange={(event) => setStakeChoice(BigInt(event.target.value))}
+              disabled={!canSelectStake}
+            >
+              {options.map((amount) => (
+                <option
+                  key={amount.toString()}
+                  value={amount.toString()}
+                  disabled={!!player && (
+                    amount * luckUnit > player.balance || amount * luckUnit * 35n > player.freeReserve
+                  )}
+                >
+                  {number.format(amount)} LUCK
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-        <Button className="bet-button" disabled={!canPlay} onClick={() => void execute(playAction)} aria-describedby="round-status">
+        <Button className="bet-button" disabled={!canPlay} onClick={() => void execute("play")} aria-describedby="round-status">
           <Ticket size={15} />
-          {player && playAction === "approve"
-            ? "Approuver 10 LUCK"
-            : `Miser ${number.format(selectedStake)} LUCK`}
+          {`Miser ${number.format(selectedStake)} LUCK`}
         </Button>
       </div>
       <div id="round-status" className="game-status" role="status">
@@ -166,13 +156,12 @@ function Roulette() {
 
 function Balance() {
   const { connected } = useLuckWallet();
-  const { player, activity, availability, round, canWithdraw, direct, execute } = useGame();
-  const withdrawal = activity?.action === "withdraw" ? activity : undefined;
-  const message = withdrawal?.message ?? (round.phase === "unavailable"
+  const { player, availability, round } = useGame();
+  const message = round.phase === "unavailable"
     ? connected ? "Lecture LUCK indisponible" : "Wallet déconnecté"
-    : availability ?? `Solde lu sur ${gameNetworkLabel}`);
+    : availability ?? `Solde lu sur ${gameNetworkLabel}`;
   return (
-    <section className="card balance side-card light-outline" data-busy={withdrawal?.phase === "signature" || withdrawal?.phase === "broadcast"}>
+    <section className="card balance side-card">
       <div className="section-title">
         <span className="icon-tile violet">
           <Wallet />
@@ -194,21 +183,6 @@ function Balance() {
         <span className="status-dot" />
         {message}
       </div>
-      {!direct && (
-        <div className="credit">
-          <span>Gains à retirer</span>
-          <strong>{formatLuck(player?.credit)} LUCK</strong>
-          <button
-            type="button"
-            disabled={!canWithdraw}
-            aria-label="Retirer les gains"
-            title="Retirer les gains crédités"
-            onClick={() => void execute("withdraw")}
-          >
-            <ArrowDownToLine size={15} />
-          </button>
-        </div>
-      )}
     </section>
   );
 }
@@ -374,14 +348,11 @@ function Odds({ full = false }: { full?: boolean }) {
 }
 
 function Rules() {
-  const { direct } = useGame();
   const rules = [
     {
       icon: Coins,
       title: "Miser",
-      text: direct
-        ? "Choisis une mise de 10 à 1 000 LUCK et confirme-la dans ton wallet. Une partie peut être en attente par adresse, sur dix au total."
-        : "Une partie coûte 10 LUCK. Une seule partie peut être en attente par adresse, dans une limite de dix au total.",
+      text: "Choisis une mise de 10 à 1 000 LUCK et confirme-la dans ton wallet. Une partie peut être en attente par adresse, sur dix au total.",
     },
     {
       icon: RadioTower,
@@ -390,10 +361,8 @@ function Rules() {
     },
     {
       icon: ShieldCheck,
-      title: direct ? "Recevoir son gain" : "Retirer son gain",
-      text: direct
-        ? "Au règlement du tirage, le contrat verse le gain LUCK directement dans le solde de ton wallet."
-        : "Le contrat crédite le gain au joueur. Une fois la partie réglée, il peut retirer ses LUCK ou rejouer.",
+      title: "Recevoir son gain",
+      text: "Au règlement du tirage, le contrat verse le gain LUCK directement dans le solde de ton wallet.",
     },
   ];
   return (

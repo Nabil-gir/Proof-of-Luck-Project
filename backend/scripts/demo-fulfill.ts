@@ -15,10 +15,7 @@ if ((await ethers.provider.getNetwork()).chainId !== 31337n || target.NEXT_PUBLI
 }
 
 const address = ethers.getAddress(target.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS ?? "");
-if (address !== ethers.getAddress(target.NEXT_PUBLIC_LUCK_TOKEN_ADDRESS ?? "")) {
-  throw new Error("Démarre la démo du nouveau jeu avec npm run demo:deploy.");
-}
-const game = await ethers.getContractAt("ProofOfLuckV2", address);
+const game = await ethers.getContractAt("ProofOfLuck", address);
 const gameId = await game.gameByRequest(BigInt(request));
 if (gameId === 0n || (await game.games(gameId)).payout !== 0n) {
   throw new Error("La requête indiquée doit correspondre à une partie en attente.");

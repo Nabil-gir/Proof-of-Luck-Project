@@ -25,7 +25,7 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
   expect((await rpc.getNetwork()).chainId).toBe(31337n);
   const [deployer, player] = await rpc.listAccounts();
   const address = await player.getAddress();
-  const gameAbi = JSON.parse(await readFile(new URL("../lib/abi/ProofOfLuckV2.json", import.meta.url), "utf8"));
+  const gameAbi = JSON.parse(await readFile(new URL("../lib/abi/ProofOfLuck.json", import.meta.url), "utf8"));
   const game = new Contract(config.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS!, gameAbi, rpc);
   const coordinator = await game.coordinator();
   const sentCalls: string[] = [];

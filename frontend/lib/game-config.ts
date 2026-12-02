@@ -20,7 +20,6 @@ function configuredAddress(value: string | undefined) {
 }
 
 export const gameAddress = configuredAddress(process.env.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS);
-export const tokenAddress = configuredAddress(process.env.NEXT_PUBLIC_LUCK_TOKEN_ADDRESS);
 
 export function transactionLink(hash?: string) {
   if (isLocalGame || !hash || !/^0x[0-9a-f]{64}$/i.test(hash)) return undefined;

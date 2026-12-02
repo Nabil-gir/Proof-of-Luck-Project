@@ -18,14 +18,13 @@ test("les poids et les gains affichés respectent le cahier des charges", () => 
   );
 });
 
-test("la réception VRF reste distincte du crédit et met fin à l'attente de l'oracle", () => {
+test("le statut attend une réponse VRF liée à la partie", () => {
   const pending = roundStatus({ phase: "awaitingVrf", requestId: 25n });
   assert.equal(pending.busy, true);
   assert.match(pending.text, /n° 25/);
-  const received = roundStatus({ phase: "awaitingSettlement", requestId: 25n });
-  assert.equal(received.busy, false);
-  assert.match(received.text, /Règlement à effectuer/);
-  assert.doesNotMatch(received.text, /crédité/);
+  assert.match(pending.text, /En attente du résultat Chainlink/);
+  const local = roundStatus({ phase: "awaitingVrf", requestId: 25n }, true);
+  assert.match(local.text, /VRF simulé/);
 });
 
 test("le texte de résultat utilise le montant fourni, et les états terminaux arrêtent le halo", () => {
@@ -41,11 +40,12 @@ test("le texte de résultat utilise le montant fourni, et les états terminaux a
   const settled = roundStatus({
     phase: "settled",
     requestId: 25n,
-    payoutLuck: 7n,
+    payoutLuck: "7",
+    multiplierTenths: 7n,
   });
   assert.deepEqual(settled, {
     busy: false,
-    text: "Gain crédité sur la chaîne : 7 LUCK.",
+    text: "7 LUCK versés dans ton solde.",
   });
   assert.deepEqual(
     roundStatus({ phase: "failed", message: "Transaction rejetée." }),

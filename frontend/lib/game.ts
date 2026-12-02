@@ -8,8 +8,6 @@ import {
   type TransactionResponse,
 } from "ethers";
 import gameAbi from "./abi/ProofOfLuck.json";
-import directGameAbi from "./abi/ProofOfLuckV2.json";
-import tokenAbi from "./abi/LuckyToken.json";
 import {
   confirmations,
   gameAddress,
@@ -17,10 +15,8 @@ import {
   gameRpc,
   isLocalGame,
   sepoliaCoordinator,
-  tokenAddress,
 } from "./game-config";
 
-export const stake = parseEther("10");
 export const luckUnit = parseEther("1");
 const number = new Intl.NumberFormat("fr-FR");
 const fulfillmentAbi = [
@@ -34,65 +30,51 @@ export function formatLuck(amount: bigint | undefined) {
 }
 
 export function openGame() {
-  if (!tokenAddress || !gameAddress) return undefined;
-  const direct = tokenAddress === gameAddress;
+  if (!gameAddress) return undefined;
   const provider = new JsonRpcProvider(gameRpc, gameChain.id, { cacheTimeout: -1 });
   return {
     provider,
-    token: new Contract(tokenAddress, tokenAbi, provider),
-    game: new Contract(gameAddress, direct ? directGameAbi : gameAbi, provider),
+    game: new Contract(gameAddress, gameAbi, provider),
     coordinator: isLocalGame ? undefined : new Contract(sepoliaCoordinator, fulfillmentAbi, provider),
-    tokenAddress,
     gameAddress,
-    direct,
   };
 }
 
 type Contracts = NonNullable<ReturnType<typeof openGame>>;
 
 export async function checkDeployment(contracts: Contracts) {
-  const { provider, token, game, tokenAddress, gameAddress, direct } = contracts;
-  const [gameCode, tokenCode] = await Promise.all([
-    provider.getCode(gameAddress),
-    direct ? undefined : provider.getCode(tokenAddress),
-  ]);
-  if (tokenCode === "0x" || gameCode === "0x") throw new Error("Contrats absents du réseau.");
-  const [linkedToken, coordinator, options, maxMultiplier, maxPending, decimals] = await Promise.all([
-    direct ? gameAddress : game.luck() as Promise<string>,
+  const { provider, game, gameAddress } = contracts;
+  if (await provider.getCode(gameAddress) === "0x") throw new Error("Contrat absent du réseau.");
+  const [coordinator, options, maxMultiplier, maxPending, decimals] = await Promise.all([
     game.coordinator() as Promise<string>,
-    direct
-      ? game.stakeOptions() as Promise<bigint[]>
-      : (game.STAKE() as Promise<bigint>).then((amount) => amount === stake ? [10n] : []),
-    direct ? game.MAX_MULTIPLIER() as Promise<bigint> : 36n,
+    game.stakeOptions() as Promise<bigint[]>,
+    game.MAX_MULTIPLIER() as Promise<bigint>,
     game.MAX_PENDING() as Promise<bigint>,
-    token.decimals() as Promise<bigint>,
+    game.decimals() as Promise<bigint>,
   ]);
   if (
-    linkedToken.toLowerCase() !== tokenAddress.toLowerCase() ||
     (!isLocalGame && coordinator.toLowerCase() !== sepoliaCoordinator) ||
-    (direct ? options.length === 0 || options.some((amount: bigint) => amount <= 0n || amount > 1000n) : options[0] !== 10n) ||
+    options.length === 0 || options.some((amount) => amount <= 0n || amount > 1000n) ||
     maxMultiplier !== 36n || maxPending !== 10n ||
     decimals !== 18n
   ) throw new Error("Déploiement inattendu.");
   return { options: Array.from(options) as bigint[] };
 }
 
-export async function readPlayer({ provider, token, game, gameAddress, coordinator, direct }: Contracts, player: string) {
+export async function readPlayer({ provider, game, gameAddress, coordinator }: Contracts, player: string) {
   const blockNumber = await provider.getBlockNumber();
   const blockTag = Math.max(0, blockNumber - confirmations + 1);
   const atBlock = { blockTag };
-  const [balance, allowance, nextClaimAt, supply, cap, credit, lastId, block, treasury, reserved, pendingGames] = await Promise.all([
-    token.balanceOf(player, atBlock) as Promise<bigint>,
-    direct ? 0n : token.allowance(player, gameAddress, atBlock) as Promise<bigint>,
-    token.nextClaimAt(player, atBlock) as Promise<bigint>,
-    token.totalSupply(atBlock) as Promise<bigint>,
-    token.cap(atBlock) as Promise<bigint>,
-    direct ? 0n : game.credits(player, atBlock) as Promise<bigint>,
+  const [balance, nextClaimAt, supply, cap, lastId, block, treasury, reserved, pendingGames] = await Promise.all([
+    game.balanceOf(player, atBlock) as Promise<bigint>,
+    game.nextClaimAt(player, atBlock) as Promise<bigint>,
+    game.totalSupply(atBlock) as Promise<bigint>,
+    game.cap(atBlock) as Promise<bigint>,
     game.lastGameOf(player, atBlock) as Promise<bigint>,
     provider.getBlock(blockTag),
-    direct ? token.balanceOf(gameAddress, atBlock) as Promise<bigint> : 0n,
-    direct ? game.reservedMaxPayouts(atBlock) as Promise<bigint> : 0n,
-    direct ? game.pendingGames(atBlock) as Promise<bigint> : 0n,
+    game.balanceOf(gameAddress, atBlock) as Promise<bigint>,
+    game.reservedMaxPayouts(atBlock) as Promise<bigint>,
+    game.pendingGames(atBlock) as Promise<bigint>,
   ]);
   if (!block) throw new Error("Bloc indisponible.");
   let lastGame: { id: bigint; requestId: bigint; payout: bigint; multiplierTenths: bigint; stakeLuck: bigint; failedCallback?: string } | undefined;
@@ -102,9 +84,9 @@ export async function readPlayer({ provider, token, game, gameAddress, coordinat
     lastGame = {
       id: lastId,
       requestId: round.requestId,
-      payout: direct ? round.payout : round.payoutLuck * luckUnit,
-      multiplierTenths: direct ? round.multiplierTenths : round.payoutLuck,
-      stakeLuck: direct ? round.stakeLuck : 10n,
+      payout: round.payout,
+      multiplierTenths: round.multiplierTenths,
+      stakeLuck: round.stakeLuck,
     };
     if (lastGame.payout === 0n && coordinator) {
       const filter = coordinator.filters.RandomWordsFulfilled(lastGame.requestId);
@@ -115,7 +97,7 @@ export async function readPlayer({ provider, token, game, gameAddress, coordinat
       }
     }
   }
-  return { balance, allowance, nextClaimAt, supply, cap, credit, lastGame, blockTag, freeReserve: treasury - reserved, pendingGames, timestamp: BigInt(block.timestamp) };
+  return { balance, nextClaimAt, supply, cap, lastGame, blockTag, freeReserve: treasury - reserved, pendingGames, timestamp: BigInt(block.timestamp) };
 }
 
 export async function findGameTransaction(

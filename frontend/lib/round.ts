@@ -2,11 +2,11 @@
 export type RoundState =
   | { phase: "unavailable" | "idle" | "signature" | "rejected" }
   | { phase: "broadcast"; transactionHash: `0x${string}` }
-  | { phase: "awaitingVrf" | "awaitingSettlement"; requestId: bigint }
+  | { phase: "awaitingVrf"; requestId: bigint }
   | { phase: "settled"; requestId: bigint; payoutLuck: string; multiplierTenths: bigint }
   | { phase: "failed"; message: string };
 
-export function roundStatus(state: RoundState, local = false, direct = false) {
+export function roundStatus(state: RoundState, local = false) {
   switch (state.phase) {
     case "unavailable":
       return { busy: false, text: "Contrat de jeu non raccordé." };
@@ -24,15 +24,10 @@ export function roundStatus(state: RoundState, local = false, direct = false) {
         busy: true,
         text: `Requête VRF n° ${state.requestId}. ${local ? "En attente du VRF simulé sur Hardhat." : "En attente du résultat Chainlink."}`,
       };
-    case "awaitingSettlement":
-      return {
-        busy: false,
-        text: `Réponse VRF reçue pour la requête n° ${state.requestId}. Règlement à effectuer.`,
-      };
     case "settled":
       return {
         busy: false,
-        text: direct ? `${state.payoutLuck} LUCK versés dans ton solde.` : `Gain crédité sur la chaîne : ${state.payoutLuck} LUCK.`,
+        text: `${state.payoutLuck} LUCK versés dans ton solde.`,
       };
     case "rejected":
       return { busy: false, text: "Signature refusée dans le wallet." };

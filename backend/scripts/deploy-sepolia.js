@@ -11,11 +11,8 @@ const pendingKey = "proof-of-luck-signed-transaction";
 const labels = {
   subscription: "Abonnement VRF",
   fund: "Financement VRF",
-  token: "Déploiement du jeton",
   game: "Déploiement du jeu",
-  reserve: "Transfert de la réserve",
   consumer: "Inscription du consommateur",
-  retire: "Retrait de l’ancien consommateur",
 };
 
 let state;
@@ -30,7 +27,7 @@ function render() {
   count.textContent = `${completed} / ${state.total} transactions confirmées`;
   walletText.textContent = `Adresse attendue : ${state.wallet}`;
   title.textContent = state.next?.title ?? "Déploiement confirmé";
-  detail.textContent = state.next?.detail ?? `Jeton : ${state.token} · Jeu : ${state.game}`;
+  detail.textContent = state.next?.detail ?? `Jeu et jeton : ${state.game}`;
   signButton.disabled = !connected || !state.next || !!state.pending || signing || !!localStorage.getItem(pendingKey);
   signButton.hidden = !state.next;
   connectButton.disabled = signing;

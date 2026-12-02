@@ -6,11 +6,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
 import { gameChain, gameNetworkLabel, isLocalGame } from "@/lib/game-config";
-import { checkDeployment, findGameTransaction, formatLuck, luckUnit, openGame, readPlayer, stake, waitForReceipt } from "@/lib/game";
+import { checkDeployment, findGameTransaction, formatLuck, luckUnit, openGame, readPlayer, waitForReceipt } from "@/lib/game";
 import type { RoundState } from "@/lib/round";
 import { isWalletRefusal, useLuckWallet } from "./wallet-provider";
 
-type Action = "claim" | "approve" | "play" | "withdraw";
+type Action = "claim" | "play";
 type Activity = {
   player: string;
   action: Action;
@@ -18,11 +18,6 @@ type Activity = {
   message: string;
 };
 
-const actionLabels: Record<Exclude<Action, "play">, string> = {
-  claim: "Réclamation de 100 LUCK",
-  approve: "Approbation de 10 LUCK",
-  withdraw: "Retrait des gains",
-};
 const failedCallbackMessage = "Chainlink a répondu, mais le callback a échoué. Aucun gain n’a été crédité.";
 
 function useGameSession() {
@@ -35,7 +30,7 @@ function useGameSession() {
   const lastObservation = useRef<string>(undefined);
   const onGameChain = connected && chainId === gameChain.id;
   const deployment = useQuery({
-    queryKey: ["deployment", gameChain.id, contracts?.gameAddress, contracts?.tokenAddress],
+    queryKey: ["deployment", gameChain.id, contracts?.gameAddress],
     queryFn: () => checkDeployment(contracts!),
     enabled: !!contracts && onGameChain,
     staleTime: 60_000,
@@ -49,7 +44,6 @@ function useGameSession() {
     retry: 1,
   });
   const player = onGameChain && deployment.isSuccess ? playerQuery.data : undefined;
-  const direct = contracts?.direct === true;
   const options = deployment.data?.options ?? [10n];
   const selectedStake = options.includes(stakeChoice) ? stakeChoice : options[0];
   const selectedAmount = selectedStake * luckUnit;
@@ -58,21 +52,19 @@ function useGameSession() {
   const ready = !!player && !playerQuery.isError;
   const busy = activity?.phase === "signature" || activity?.phase === "broadcast";
   const currentActivity = onGameChain && activity?.player === address ? activity : undefined;
-  const playAction: "play" | "approve" = direct || player?.allowance === stake ? "play" : "approve";
   const faucetEmpty = !!player && player.cap === player.supply;
   const playBlock = player && (
     player.balance < selectedAmount
       ? "Solde LUCK insuffisant pour cette mise."
-      : direct && player.pendingGames >= 10n
+      : player.pendingGames >= 10n
         ? "Dix parties sont déjà en attente."
-        : direct && player.freeReserve < selectedAmount * 35n
+        : player.freeReserve < selectedAmount * 35n
           ? "Réserve libre insuffisante pour couvrir cette mise."
           : undefined
   );
   const canPlay = ready && !pending && !busy && !playBlock;
-  const canSelectStake = direct && ready && !busy && !pending;
+  const canSelectStake = ready && !busy && !pending;
   const canClaim = ready && !busy && !faucetEmpty && player.timestamp >= player.nextClaimAt;
-  const canWithdraw = !direct && ready && !busy && player.credit > 0n;
 
   const availability = !contracts
     ? "Contrat de jeu non raccordé."
@@ -112,7 +104,7 @@ function useGameSession() {
       ? failedCallbackMessage
       : lastGame.payout === 0n
         ? `Partie n° ${lastGame.id}. Mise de ${formatLuck(lastGame.stakeLuck * luckUnit)} LUCK confirmée, couverture réservée. Requête ${isLocalGame ? "VRF simulée" : "Chainlink VRF"} n° ${lastGame.requestId} en attente.`
-        : `${isLocalGame ? "Réponse VRF simulée" : "Réponse Chainlink VRF"} reçue. ${formatLuck(lastGame.payout)} LUCK ${contracts.direct ? "versés au solde" : "crédités"} pour la partie n° ${lastGame.id}.`;
+        : `${isLocalGame ? "Réponse VRF simulée" : "Réponse Chainlink VRF"} reçue. ${formatLuck(lastGame.payout)} LUCK versés au solde pour la partie n° ${lastGame.id}.`;
     const tone = lastGame.failedCallback ? "error" : lastGame.payout === 0n ? "info" : "success";
     void findGameTransaction(contracts, address, player).catch(() => undefined).then((hash) => {
       if (lastObservation.current === key) record(text, tone, hash);
@@ -120,10 +112,10 @@ function useGameSession() {
   }, [address, contracts, player, lastGame, record]);
 
   async function execute(action: Action) {
-    const allowed = action === "claim" ? canClaim : action === "withdraw" ? canWithdraw : canPlay && action === playAction;
+    const allowed = action === "claim" ? canClaim : canPlay;
     if (sending.current || !allowed || !address || !contracts) return;
     sending.current = true;
-    const label = action === "play" ? `Mise de ${formatLuck(selectedAmount)} LUCK` : actionLabels[action];
+    const label = action === "play" ? `Mise de ${formatLuck(selectedAmount)} LUCK` : "Réclamation de 100 LUCK";
     const update = (phase: Activity["phase"], message: string, hash?: string) => {
       setActivity({ action, phase, message, player: address });
       record(message, phase === "confirmed" ? "success" : phase === "failed" || phase === "rejected" ? "error" : "info", hash);
@@ -144,14 +136,9 @@ function useGameSession() {
         update("failed", `${label} · le compte ou le réseau a changé.`);
         return;
       }
-      const token = contracts.token.connect(signer) as typeof contracts.token;
       const game = contracts.game.connect(signer) as typeof contracts.game;
       update("signature", `${label} · confirme la transaction dans ton wallet.`);
-      const transaction = await (
-        action === "claim" ? token.claimDaily() :
-        action === "approve" ? token.approve(contracts.gameAddress, stake) :
-        action === "play" ? (contracts.direct ? game.play(selectedStake) : game.play()) : game.withdraw()
-      );
+      const transaction = await (action === "claim" ? game.claimDaily() : game.play(selectedStake));
       hash = transaction.hash;
       update("broadcast", `${label} · transaction envoyée, confirmation attendue sur ${gameNetworkLabel}.`, hash);
       const receipt = await waitForReceipt(transaction);
@@ -175,8 +162,8 @@ function useGameSession() {
     }
   }
   return {
-    player, availability, round, activity: currentActivity, canPlay, canClaim, canWithdraw,
-    faucetEmpty, playAction, playBlock, direct, options, selectedStake, canSelectStake,
+    player, availability, round, activity: currentActivity, canPlay, canClaim,
+    faucetEmpty, playBlock, options, selectedStake, canSelectStake,
     setStakeChoice, execute,
   } as const;
 }

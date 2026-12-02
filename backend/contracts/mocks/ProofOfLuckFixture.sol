@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import {ProofOfLuckV2} from "../ProofOfLuckV2.sol";
+import {ProofOfLuck} from "../ProofOfLuck.sol";
 import {IVrfCoordinatorV2Plus} from "../IVrfCoordinatorV2Plus.sol";
 
 /// @notice Déploiement Hardhat avec réserve et soldes de test préétablis.
-contract ProofOfLuckV2Fixture is ProofOfLuckV2 {
+contract ProofOfLuckFixture is ProofOfLuck {
     constructor(IVrfCoordinatorV2Plus vrf, bytes32 gasLane, address[] memory players, uint256 reserve)
-        ProofOfLuckV2(vrf, gasLane, 1)
+        ProofOfLuck(vrf, gasLane, 1)
     {
         require(block.chainid == 31337);
         for (uint256 i = 0; i < players.length; ++i) {

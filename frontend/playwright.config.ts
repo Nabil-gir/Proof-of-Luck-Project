@@ -22,7 +22,6 @@ export default defineConfig({
           NEXT_TELEMETRY_DISABLED: "1",
           ...(localGame ? {} : {
             NEXT_PUBLIC_PROOF_OF_LUCK_NETWORK: "sepolia",
-            NEXT_PUBLIC_LUCK_TOKEN_ADDRESS: "",
             NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS: "",
           }),
         },
