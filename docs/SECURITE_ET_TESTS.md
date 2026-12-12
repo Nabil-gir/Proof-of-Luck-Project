@@ -8,8 +8,28 @@ Dans `ProofOfLuck`, la réserve comptable est la somme de `36 × mise` pour chaq
 
 Le callback valide le coordinateur immuable et l’identifiant d’une partie en attente, enregistre le multiplicateur puis transfère les LUCK à l’intérieur du même registre ERC-20. Ce transfert est borné par la réservation et n’exécute aucun appel externe. Les tests incluent un paiement maximal avec le solde du joueur à zéro et dix paiements de 36 000 LUCK dans le désordre. Une réponse VRF absente ou un callback en échec maintient la réservation de la partie concernée.
 
-## 1. Modèle de menace
-Acteurs : joueur malveillant, contrat attaquant, front-end compromis, administrateur abusif, utilisateur avec wallets multiples, service VRF indisponible, dépendance logicielle vulnérable, RPC défaillant, configuration Chainlink erronée.
+## 1. Risques et protections
+
+| Risque et conséquence | Protection | Test ou limite |
+| --- | --- | --- |
+| Réentrance pendant la demande VRF | `nonReentrant` empêche un second appel imbriqué à `play()`. | Contrôle dans le code. Il reste à tester un rappel imbriqué. |
+| Faux tirage | Seul le coordinateur configuré peut appeler `rawFulfillRandomWords()`. | Le test refuse un autre appelant. L’adresse du coordinateur doit être vérifiée au déploiement. |
+| Double paiement ou mauvais bénéficiaire | `gameByRequest` relie la réponse à la partie. Le jeu ignore une partie déjà réglée. | Réponse répétée et dix règlements en ordre inverse. |
+| Réserve insuffisante | Le solde après encaissement doit couvrir tous les gains maximaux en attente. | Pour 1 000 LUCK, le test refuse 34 999 LUCK libres et accepte 35 000. |
+| Tirage bloqué | Un refus immédiat du coordinateur annule la mise. Après confirmation, les fonds restent réservés. | Sans réponse exploitable, la place reste occupée. Aucun remboursement automatique. |
+| Abus du faucet | Délai de 24 h par adresse et plafond global de 110 millions de LUCK. | Les tests contrôlent le délai et le plafond. Une personne peut utiliser plusieurs adresses. |
+
+[Tests du jeu](../backend/test/ProofOfLuck.test.ts) · [Tests du jeton](../backend/test/LuckyToken.test.ts)
+
+### Analyse statique
+
+Slither 0.11.6 a relevé quatre alertes sur les sources du commit `fa065d6` compilées avec Solidity 0.8.39. Pour reproduire la revue depuis `backend/`, lancer `npm run build` puis `slither . --compile-force-framework hardhat --hardhat-ignore-compile --exclude-dependencies`.
+
+- **Réentrance** — Une alerte moyenne et une faible portent sur les écritures après l’appel au coordinateur. Le contrat réserve les fonds avant cet appel. Il doit attendre le retour du `requestId` pour enregistrer la correspondance avec la partie. La protection de `play()` et le contrôle de l’appelant du callback ont des rôles distincts.
+- **Horodatage** — Une alerte faible concerne le délai du faucet. Le temps du bloc sert à contrôler les 24 heures. Le tirage provient de Chainlink VRF.
+- **Versions Solidity** — Une information signale les contraintes de version différentes dans les sources et leurs dépendances. Hardhat compile l’ensemble avec la même version.
+
+Cette revue manuelle des alertes ne constitue pas un audit indépendant.
 
 ## 2. Invariants de sécurité non négociables
 - **Solvabilité :** pour chaque état stable du contrat, `balanceLUCK(roulette) >= reservedMaxPayouts`. Les transferts entrants des mises sont pris en compte atomiquement, pas avant exécution.
@@ -30,8 +50,9 @@ Acteurs : joueur malveillant, contrat attaquant, front-end compromis, administra
 - Authentification/admin : impossibilité de modifier les probabilités, de prélever des revenus, d'upgrade ou de minter librement.
 - Front : réseau erroné, adresse de contrat erronée, faux events, XSS, données RPC malformées, fausse progression, changement de compte, dépendances compromises, faux liens Etherscan, affichage de transactions réorganisées/non finalisées.
 
-## 4. Tests de propriétés/fuzzing
-Effectuer des séquences aléatoires d'actions avec plusieurs wallets : réclamer LUCK, miser, recevoir le VRF simulé et observer le paiement direct. Vérifier les invariants après chaque étape. Tester les pires tirages (tous x36), les remboursements x1, les gains x0,4 et les parties concurrentes. Vérifier l'espérance **mathématique** et les seuils de probabilité sans prétendre que des simulations prouvent les probabilités cryptographiques.
+## 4. Tests de propriétés
+
+Une suite déterministe de 80 étapes vérifie la comptabilité après des mises et des règlements. Les tests contrôlent aussi les seuils du barème et dix paiements maximaux. Un test générant d’autres séquences aléatoires permettrait d’élargir cette couverture.
 
 ## 5. Front-end et sécurité opérationnelle
 - Minimal React/TypeScript, Ethers.js, aucune clé privée côté navigateur, pas de backend gestionnaire de tokens.
@@ -39,11 +60,11 @@ Effectuer des séquences aléatoires d'actions avec plusieurs wallets : réclame
 - Expliquer chaque signature. La transaction de mise débite uniquement son signataire.
 - Journal UX fondé sur les vrais reçus/events/lectures, état « en attente » quand la chaîne ne confirme pas ; liens Etherscan indépendamment vérifiables ; gérer échecs/reorgs.
 - Pas de scripts tiers superflus ; politique CSP adaptée, HTTPS, verrouillage des dépendances, audit des packages, pas de secrets dans `.env` du frontend.
-- Github Actions : permissions minimales, pas de secrets de production dans PR/workflows non fiables, actions versionnées, compilation + tests + analyse statique.
+- GitHub Actions : permissions minimales, pas de secrets de production dans PR/workflows non fiables, actions versionnées, compilation et tests. La revue Slither est lancée séparément.
 
-## 6. Outils et preuves demandées
-Hardhat 3 + TS + Mocha/Chai ou outils compatibles avec la version retenue ; tests unitaires, intégration et couverture ; mocks VRF ; Slither ; revue manuelle des privilèges et de la comptabilité ; rapport des gas ; CI GitHub Actions.
-**N'inventer jamais des « tests passés » si l'environnement n'a pas exécuté les commandes.** Documentation officielle de chaque package à vérifier avant de coder.
+## 6. Vérifications
+
+Le [workflow GitHub Actions](../.github/workflows/tests.yml) exécute les tests et la couverture Hardhat, contrôle l’ABI exportée et vérifie le front-end. Les [commandes du README](../README.md) permettent de reproduire les tests localement.
 
 ## 7. Périmètre juridique
 Prototype pédagogique : LUCK fictif, gratuit, Sepolia, sans marché de conversion LUCK/valeur réelle ni retrait des revenus par un opérateur. Cela réduit le risque, sans constituer un avis juridique ni une garantie de conformité en France ou ailleurs. Ne pas ajouter de flux en ETH/USDC réels sans nouvelle décision et analyse réglementaire.

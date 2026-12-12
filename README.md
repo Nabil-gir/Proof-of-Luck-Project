@@ -116,7 +116,18 @@ npm.cmd --prefix backend run gas
 
 Le rapport HTML de couverture est disponible dans `backend/coverage/html/`. Dans le scénario des dix gains ×36, le mock exécute chaque callback avec la limite de gas configurée pour le jeu. Les mesures de gas avec le mock ne prédisent pas le coût de la requête sur Sepolia.
 
-La revue Slither 0.11.6 a relevé la comparaison de timestamp du faucet pour le délai de 24 heures et les écritures qui suivent la demande au coordinateur. Le coordinateur fournit l’identifiant à la demande et livre le résultat dans une transaction ultérieure. Le garde anti-réentrance couvre les mises. Le callback vérifie l’appelant et ignore les requêtes inconnues ou déjà réglées.
+### Résultats des vérifications
+
+Sur la version `fa065d6`, les 10 tests Hardhat et les 3 tests unitaires du front-end ont réussi.
+
+| Contrat | Lignes couvertes | Instructions couvertes |
+| --- | ---: | ---: |
+| LuckyToken | 9/9 | 100 % |
+| ProofOfLuck | 74/74 | 100 % |
+
+La mesure exclut les contrats de simulation. Elle indique quelles lignes ont été exécutées et ne garantit pas que tous les cas sont testés.
+
+[Parcours utilisateur](docs/CAHIER_DES_CHARGES.md) · [Tableau des risques et analyse Slither](docs/SECURITE_ET_TESTS.md) · [Vérifications GitHub Actions](https://github.com/Nabil-gir/Proof-of-Luck-Project/actions)
 
 Depuis `frontend/` :
 

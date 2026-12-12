@@ -1,24 +1,21 @@
-# Proof of Luck — Cahier des charges consolidé
+# Proof of Luck — Cahier des charges
 
-**Version documentaire — 2 décembre 2026**
+## A. Objectif et public
 
-**Statut** — Règles validées lors des échanges préparatoires. Le [README](../README.md) décrit le code, les tests et la démonstration locale.
+Proof of Luck s’adresse aux utilisateurs qui découvrent les applications décentralisées avec un wallet de test. Sur Ethereum Sepolia, chacun peut vérifier une partie de roulette sans dépendre de l’affichage du site. Le jeton LUCK est fictif.
 
-**Contexte :** projet de soutenance blockchain Alyra sur le testnet Ethereum Sepolia. Sujet accueilli favorablement par le formateur, avec réserves sur la solvabilité et le cadre juridique. L'acceptation formelle au regard du référentiel exact doit être confirmée par Alyra (RS6515/RS7746 selon la promotion).
-
-## A. Objectif et intérêt de la blockchain
-Une dApp de roulette à multiplicateurs, alimentée par un jeton de démonstration ERC-20 sans valeur réelle. Démontrer la transparence des règles, le caractère vérifiable du hasard, les transferts automatisés de récompenses et la protection des fonds par un smart contract. Ne pas présenter le prototype comme un casino légal exploitable ni promettre une sécurité parfaite.
+Une mise demande une seule signature. Une adresse ne peut avoir qu’une partie en attente. Pour une partie réglée, une recherche par adresse doit permettre de retrouver les deux transactions sur Etherscan, celle de la mise puis celle du versement.
 
 ## B. Décisions fonctionnelles validées
 - Réseau : **Ethereum Sepolia**. Wallet : **MetaMask** (ou wallet EIP-1193 compatible, sans obligation d'intégrer plusieurs wallets).
-- Token **LuckyToken / LUCK** conforme à ERC-20 via OpenZeppelin, **18 décimales** si convention standard retenue à l'implémentation.
+- Token **LuckyToken / LUCK** conforme à ERC-20 via OpenZeppelin, **18 décimales**.
 - Plafond maximal du total émis : **110 000 000 LUCK**. Création initiale de **100 000 000 LUCK**, créés directement dans le smart contract de jeu ; **10 000 000 LUCK** disponibles pour émission future par le faucet. Le plafond est absolu et ne se recharge pas automatiquement.
 - `claimDaily()` : création de **100 LUCK** pour le wallet appelant, au plus une fois **par période glissante de 24 h** et dans la limite de la supply restante. Un wallet a besoin d'ETH Sepolia pour le gas. Plusieurs adresses appartenant à une même personne peuvent chacune réclamer leurs LUCK : l'anti-Sybil n'est pas garanti.
 - Choix de mise : **10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, 700 ou 1 000 LUCK**. Le jeu et le jeton partagent une adresse. Les mises sont payées en LUCK et sans frais opérateur.
 - **Chaque mise validée lance une partie individuelle immédiatement** et déclenche une requête aléatoire **Chainlink VRF**. « Immédiatement » décrit le déclenchement de la requête ; les confirmations et la réponse du service sont asynchrones, sans délai garanti.
 - **10 parties simultanément en attente maximum** ; **une seule partie en attente de résultat par adresse**. Dès que la partie est réglée, l'adresse peut rejouer.
 - Le gain est versé **directement au solde LUCK du joueur** pendant le règlement. **Aucun retrait administrateur**, y compris des bénéfices ou du capital de départ.
-- Frontend React + TypeScript + Ethers.js, roue animée, faucet, connexion MetaMask, solde, mise, gains et historique. Journal blockchain explicatif à côté de la roulette, avec liens Etherscan et statut probant, non simulé.
+- Interface Next.js, TypeScript et Ethers.js, roue animée, faucet, connexion MetaMask, solde, mise, gains et historique. Journal de session, avec liens Etherscan et statut probant, non simulé.
 - Pas de session horaire, pas de multiples tokens, pas de conversion, pas de marketplace, pas d'upgradeable proxy, pas de jackpot progressif.
 
 ## C. Loi de probabilité à conserver
@@ -37,9 +34,9 @@ Une dApp de roulette à multiplicateurs, alimentée par un jeton de démonstrati
 | 0,1 % | 10 | x36 | 360 LUCK |
 | **100 %** | **10 000** | | |
 
-Espérance du retour : **0,976 x mise**, donc **9,76 LUCK pour 10 LUCK misés**, marge théorique de **2,4 %** (0,24 LUCK/mise), hors frais de gas/VRF. Il ne s'agit pas d'une rentabilité garantie ni d'un revenu réel : LUCK est fictif. P(gain strictement > mise) = **20 %** ; P(remboursement exact) = **15 %** ; P(perte partielle) = **65 %**. Le barème commence à x0,4.
+Espérance du retour : **0,976 x mise**, donc **9,76 LUCK pour 10 LUCK misés**, marge théorique de **2,4 %** (0,24 LUCK pour une mise de 10), hors frais de gas/VRF. Il ne s'agit pas d'une rentabilité garantie ni d'un revenu réel : LUCK est fictif. P(gain strictement > mise) = **20 %** ; P(remboursement exact) = **15 %** ; P(perte partielle) = **65 %**. Le barème commence à x0,4.
 
-Le calcul Solidity doit être **entièrement déterministe, en entiers**, avec probabilités/coefficients fixes et non modifiables. Utiliser, par exemple, des points de base pour éviter les nombres flottants et garantir une convention exacte d'arrondi ; documenter tout biais éventuel de réduction d'un mot aléatoire en intervalle fini.
+Le jeu réduit le nombre reçu modulo 10 000 et applique le barème en dixièmes. Le calcul du versement utilise des entiers. Comme 10 000 ne divise pas exactement 2²⁵⁶, les probabilités du tableau sont des valeurs théoriques à un biais de modulo négligeable près.
 
 ## D. Solvabilité et flux économiques
 - Avant chaque partie, réserver **36 fois sa mise**. La trésorerie doit disposer de **35 fois la mise** avant encaissement, puis la mise complète la couverture.
@@ -57,67 +54,26 @@ Le calcul Solidity doit être **entièrement déterministe, en entiers**, avec p
 2. Réclamation éventuelle de 100 LUCK via le faucet.
 3. Choix de la mise et signature de la transaction `play`. Le contrat contrôle le solde, les places et la réserve. Il débite la mise et déclenche une requête Chainlink VRF.
 4. Affichage de l’attente dans la roulette et le journal à partir de la transaction et de l’identifiant de requête.
-5. Le callback Chainlink calcule le résultat et verse le gain directement au joueur. L’animation s’arrête sur le résultat enregistré par le contrat.
+5. À la réception du tirage, le contrat calcule le résultat et verse le gain directement au joueur. L’animation s’arrête sur le résultat enregistré par le contrat.
 6. Le journal affiche les liens Etherscan des transactions observées.
 7. Dans l’historique, le joueur peut saisir une adresse publique sans connecter son wallet. Chaque partie indique la mise, puis le multiplicateur et le versement dès que le contrat la règle.
 
-## F. Journal blockchain : vérité des preuves
-Chaque ligne possède un état réel (`non démarré`, `en attente`, `confirmé`, `échec`) et une explication pour débutant.
-Exemples de messages autorisés seulement avec preuve associée :
-- « Wallet sur Sepolia ; contrat configuré à l'adresse 0x… » (contrôle `chainId`, adresse, éventuellement codehash/déploiement vérifié).
-- « Mise confirmée, couverture maximale réservée » (transaction et événement/lecture de solde).
-- « Requête Chainlink VRF n°… envoyée » (requestId réellement émis).
-- « En attente de la réponse du coordinateur VRF » (pas de fausse preuve).
-- « Réponse VRF reçue sur la chaîne » (transaction réelle et événement/état correspondant).
-- « ×5 attribué, 50 LUCK versés au solde » (état contractuel réellement fixé).
-Ne pas prétendre prouver l'authenticité d'un service externe seulement par une phrase front-end. Lien à l'explorateur Sepolia et code source publié/vérifié. Attention au décalage entre animation et réseau.
+## F. Suivi d’une partie
 
-## G. Structure de dépôt souhaitée
+Le hash identifie la transaction envoyée. Son reçu permet de vérifier si la mise a réussi. Le contrat associe la partie à la demande Chainlink par son `requestId`. Le délai de réponse varie. Le site affiche le multiplicateur enregistré par le jeu après le règlement.
+
+Le journal conserve les 60 dernières actions de la session. L’historique interroge les événements `GameRequested` et `GameSettled` par adresse, même après la fin de la session.
+
+## G. Navigation
+
+Le menu commun permet de passer directement d’une page à l’autre.
+
 ```text
-ProofOfLuck/
-├── backend/
-│   ├── contracts/
-│   │   ├── LuckyToken.sol
-│   │   └── ProofOfLuck.sol
-│   ├── test/
-│   │   ├── LuckyToken.test.ts
-│   │   └── ProofOfLuck.test.ts
-│   ├── scripts/
-│   │   └── deploy.ts
-│   └── hardhat.config.ts
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Roulette.tsx
-│   │   │   ├── Wallet.tsx
-│   │   │   └── BlockchainLogs.tsx
-│   │   ├── App.tsx
-│   │   └── blockchain.ts
-│   └── package.json
-├── docs/
-│   ├── CAHIER_DES_CHARGES.md
-│   ├── SECURITE_ET_TESTS.md
-│   └── PLAN_DEVELOPPEMENT.md
-├── .github/workflows/tests.yml
-└── README.md
+Proof of Luck
+├── Salle de jeu  /             Connexion, solde, faucet et mise
+├── Journal       /journal      Suivi des actions de la session
+├── Historique    /historique   Recherche par adresse et reçus
+└── Règles        /regles       Mises, probabilités et multiplicateurs
 ```
-On peut ajouter des fichiers justifiés (package.json, tsconfig, ABI, Vite config, .env.example, etc.). Éviter de créer des fichiers vides « pour la forme ».
 
-## H. Critères Alyra et livrables
-Référentiel évoqué durant la préparation : **RS6515 / C1 à C8**, sous réserve de confirmer le référentiel applicable à la session car une nouvelle fiche **RS7746** existe.
-- Cahier des charges et architecture documentés.
-- Smart contracts Solidity et jeton ERC-20 avec OpenZeppelin.
-- Mesures de sécurité, optimisation gas et analyse des risques.
-- Git, GitHub Actions et CI.
-- Tests unitaires, de sécurité, invariants et **couverture >80 % si exigée par la certification appliquée** (cible interne 95 % sur les parties pertinentes, sans prétendre que couverture = sécurité).
-- Frontend avec MetaMask, accessible publiquement si requis par le référentiel.
-- Contrats sur Sepolia, code vérifié, démonstration du tirage et consultation des preuves.
-- Démonstrateur non monétisé ; consulter le formateur pour le périmètre et présenter les limites juridiques. L'absence de retrait admin ne suffit pas à démontrer la légalité d'un jeu d'argent.
-
-## I. Points de vérification
-
-- Vérifier le budget VRF, les dépendances, les preuves Sepolia et le comportement de la démo sur le wallet de soutenance.
-- Suivre les requêtes en attente et documenter les limites en cas d’absence de réponse Chainlink.
-- Distinguer les transferts volontaires vers le contrat, le capital initial et les paiements du jeu.
-
-Le contrat et ses tests se trouvent dans `backend/contracts/ProofOfLuck.sol` et `backend/test/ProofOfLuck.test.ts`.
+[Pages Next.js](../frontend/app) · [Contrats Solidity](../backend/contracts) · [Tests Hardhat](../backend/test) · [Risques et protections](SECURITE_ET_TESTS.md) · [Déploiement et vérifications](../README.md)
