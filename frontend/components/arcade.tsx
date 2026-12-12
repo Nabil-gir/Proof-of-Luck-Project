@@ -25,6 +25,7 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
+import { GameHistory } from "./game-history";
 import { WalletControl } from "./wallet-control";
 import { useGame } from "./game-provider";
 import { useLuckWallet } from "./wallet-provider";
@@ -33,10 +34,11 @@ import { gameNetworkLabel, isLocalGame, transactionLink } from "@/lib/game-confi
 import { formatLuck, luckUnit } from "@/lib/game";
 import { payouts, roundStatus } from "@/lib/round";
 
-type View = "game" | "journal" | "rules";
+type View = "game" | "journal" | "history" | "rules";
 const links = [
   { view: "game", href: "/", name: "Salle de jeu", icon: Gamepad2 },
   { view: "journal", href: "/journal", name: "Journal", icon: History },
+  { view: "history", href: "/historique", name: "Historique", icon: ListOrdered },
   { view: "rules", href: "/regles", name: "Règles", icon: BookOpen },
 ] as const;
 const number = new Intl.NumberFormat("fr-FR");
@@ -425,7 +427,7 @@ export function Arcade({ view }: { view: View }) {
       ? "Salle de jeu"
       : view === "journal"
         ? "Journal de session"
-        : "Règles du jeu";
+        : view === "history" ? "Historique des parties" : "Règles du jeu";
   const description =
     view === "game"
       ? isLocalGame
@@ -433,6 +435,7 @@ export function Arcade({ view }: { view: View }) {
         : "La roulette à multiplicateurs sur Ethereum Sepolia."
       : view === "journal"
         ? "Retrouve les actions observées depuis l’ouverture de cette session."
+        : view === "history" ? "Retrouve les mises et les versements enregistrés par le contrat sur " + gameNetworkLabel + "."
         : "Les mises, les probabilités et les gains de Proof of Luck.";
   return (
     <>
@@ -475,6 +478,8 @@ export function Arcade({ view }: { view: View }) {
           </>
         ) : view === "journal" ? (
           <Journal full />
+        ) : view === "history" ? (
+          <GameHistory />
         ) : (
           <Rules />
         )}

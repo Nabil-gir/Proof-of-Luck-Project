@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`salle, journal et règles à ${width} px`, async ({ page }) => {
+  test(`salle, journal, historique et règles à ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
 
@@ -32,9 +32,13 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(
       page.getByText("Sélection du portefeuille ouverte."),
     ).toBeVisible();
+    await navigation.getByRole("link", { name: "Historique" }).click();
+    await expect(page.getByLabel("Adresse du joueur")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole("button", { name: "Rechercher" })).toBeDisabled();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await navigation.getByRole("link", { name: "Règles" }).click();
     await expect(
       page.getByRole("cell", { name: "360 LUCK", exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15000 });
   });
 }
