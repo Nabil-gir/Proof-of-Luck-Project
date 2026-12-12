@@ -59,6 +59,7 @@ Le calcul Solidity doit être **entièrement déterministe, en entiers**, avec p
 4. Affichage de l’attente dans la roulette et le journal à partir de la transaction et de l’identifiant de requête.
 5. Le callback Chainlink calcule le résultat et verse le gain directement au joueur. L’animation s’arrête sur le résultat enregistré par le contrat.
 6. Le journal affiche les liens Etherscan des transactions observées.
+7. Dans l’historique, le joueur peut saisir une adresse publique sans connecter son wallet. Chaque partie indique la mise, puis le multiplicateur et le versement dès que le contrat la règle.
 
 ## F. Journal blockchain : vérité des preuves
 Chaque ligne possède un état réel (`non démarré`, `en attente`, `confirmé`, `échec`) et une explication pour débutant.

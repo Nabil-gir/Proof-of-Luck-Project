@@ -26,7 +26,10 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Ouvrir l’adresse locale indiquée par Next.js. Les pages `/`, `/journal` et `/regles` partagent la session wallet. Le journal garde les 60 dernières entrées en mémoire jusqu’au rechargement. Les liens de navigation interne conservent la session.
+Ouvrir l’adresse locale indiquée par Next.js. Les pages partagent la même session wallet.
+
+- Le [journal](https://proof-of-luck.vercel.app/journal) garde les 60 dernières actions de la session jusqu’au rechargement de la page.
+- Dans l’[historique](https://proof-of-luck.vercel.app/historique), une adresse publique suffit pour retrouver les mises et les versements. Aucune connexion au wallet ni signature nécessaire. Sur Sepolia, chaque transaction est consultable sur Etherscan.
 
 La connexion utilise RainbowKit et wagmi. Une extension Ethereum injectée permet une connexion locale. Pour activer également WalletConnect, copier `frontend/.env.example` dans `frontend/.env.local`, renseigner l’identifiant **public** du projet Reown, configurer ses origines autorisées et redémarrer Next. Les wallets détectés dépendent du navigateur.
 
@@ -60,7 +63,9 @@ Ce mot de démonstration donne **×0,7**, soit **52,5 LUCK**. Le wallet passe de
 
 Next.js fournit le routage React et le build pour Vercel. Tailwind et shadcn/ui servent aux composants, Lucide aux icônes. RainbowKit et wagmi relient le wallet. Ethers utilise l’ABI exportée par `npm.cmd --prefix backend run export:abi`. Les paquets `@x402/*` résolvent les imports du SDK Coinbase dans les dépendances wallet.
 
-Le front lit le solde et la dernière partie à la hauteur d’un même bloc. Il attend deux confirmations sur Sepolia pour afficher les reçus réussis et compte une confirmation sur Hardhat. Il retrouve la dernière partie à la reconnexion. Le journal de session conserve les hashes observés et affiche des liens Etherscan sur Sepolia. Les résultats anciens peuvent être restaurés à partir du stockage même si leurs événements sortent des 128 blocs interrogés pour retrouver le hash. Le halo suit les signatures, les confirmations et la requête VRF. La révélation du résultat respecte le mouvement réduit.
+Le front lit le solde et la dernière partie au même bloc. Il attend deux confirmations sur Sepolia et une sur Hardhat. Le halo suit la signature, la confirmation et la requête VRF. L’animation respecte la préférence de mouvement réduit.
+
+Pour reconstituer l’historique, [history.ts](frontend/lib/history.ts) utilise `eth_getLogs` pour filtrer les événements `GameRequested` et `GameSettled` par adresse. Le numéro de partie (`gameId`) relie chaque mise à son versement.
 
 ## Solvabilité et Chainlink
 
