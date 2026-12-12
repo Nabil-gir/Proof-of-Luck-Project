@@ -899,7 +899,7 @@ footer svg {
   inset: -1px;
   pointer-events: none;
   border-radius: inherit;
-  padding: 1px;
+  padding: 2px;
   background: conic-gradient(from var(--halo-angle), var(--neon-colors));
   mask:
     linear-gradient(#fff 0 0) content-box,
