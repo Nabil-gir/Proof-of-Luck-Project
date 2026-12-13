@@ -160,7 +160,17 @@ Pour isoler le [scénario des dix paiements maximaux](backend/test/ProofOfLuck.t
 npm.cmd --prefix backend test -- mocha --grep "paye dix gains maximaux"
 ```
 
-Sur la version `fa065d6`, les 10 tests Hardhat et les 3 tests unitaires du front-end ont réussi.
+Pour vérifier la protection contre la réentrance, lancer le [test d’appel imbriqué](backend/test/Reentrancy.test.ts).
+
+```powershell
+npm.cmd --prefix backend test -- mocha --grep "appel imbriqué"
+```
+
+Le [coordinateur de test](backend/contracts/mocks/ReentrantVrfMock.sol) tente de miser pendant la première demande de tirage. Le test vérifie que le verrou d’OpenZeppelin rejette ce second appel, qu’une seule mise de 10 LUCK est débitée et que les 360 LUCK réservés sont libérés au règlement.
+
+### Résultats
+
+Les 11 tests Hardhat (3 pour le jeton et 8 pour le jeu) et les 3 tests unitaires du front-end ont réussi.
 
 | Contrat | Lignes couvertes | Instructions couvertes |
 | --- | ---: | ---: |

@@ -12,7 +12,7 @@ Le callback valide le coordinateur immuable et l’identifiant d’une partie en
 
 | Risque et conséquence | Protection | Test ou limite |
 | --- | --- | --- |
-| Réentrance pendant la demande VRF | `nonReentrant` empêche un second appel imbriqué à `play()`. | Contrôle dans le code. Il reste à tester un rappel imbriqué. |
+| Réentrance pendant la demande VRF | `nonReentrant` empêche un second appel imbriqué à `play()`. | Le [test de réentrance](../backend/test/Reentrancy.test.ts) vérifie le motif du refus, le débit unique et la libération de la réserve. |
 | Faux tirage | Seul le coordinateur configuré peut appeler `rawFulfillRandomWords()`. | Le test refuse un autre appelant. L’adresse du coordinateur doit être vérifiée au déploiement. |
 | Double paiement ou mauvais bénéficiaire | `gameByRequest` relie la réponse à la partie. Le jeu ignore une partie déjà réglée. | Réponse répétée et dix règlements en ordre inverse. |
 | Réserve insuffisante | Le solde après encaissement doit couvrir tous les gains maximaux en attente. | Pour 1 000 LUCK, le test refuse 34 999 LUCK libres et accepte 35 000. |
@@ -21,13 +21,22 @@ Le callback valide le coordinateur immuable et l’identifiant d’une partie en
 
 [Tests du jeu](../backend/test/ProofOfLuck.test.ts) · [Tests du jeton](../backend/test/LuckyToken.test.ts)
 
+### Test de réentrance sur Hardhat
+
+Le joueur réclame 100 LUCK et en transfère 10 au [coordinateur simulé](../backend/contracts/mocks/ReentrantVrfMock.sol). Les deux comptes peuvent donc payer une mise de 10 LUCK. Pendant la première demande de tirage, le coordinateur rappelle `play(10)` et conserve le motif du refus. Le test exige l’erreur `ReentrancyGuardReentrantCall` d’OpenZeppelin. Une simple erreur de solde ferait échouer le test.
+
+Le joueur conserve 80 LUCK et le coordinateur garde ses 10 LUCK. Une seule partie est en attente, couverte par 360 LUCK. Le tirage simulé de 4 000 donne ×0,7. Le joueur reçoit 7 LUCK, son solde passe à 87 et la réserve engagée revient à zéro.
+
+Ce scénario vérifie le verrou de `play()` dans une même transaction. Il est distinct du test de double règlement, qui envoie deux réponses à la même requête.
+
 ### Analyse statique
 
-Slither 0.11.6 a relevé quatre alertes sur les sources du commit `fa065d6` compilées avec Solidity 0.8.39. Pour reproduire la revue depuis `backend/`, lancer `npm run build` puis `slither . --compile-force-framework hardhat --hardhat-ignore-compile --exclude-dependencies`.
+Slither 0.11.6 a relevé cinq alertes le 13 décembre 2026, dont une sur le simulateur de réentrance. Pour reproduire la revue dans une copie propre avec les dépendances installées, lancer depuis `backend/` la commande `npm run build` puis `slither . --compile-force-framework hardhat --hardhat-ignore-compile --exclude-dependencies` avant la couverture. Cela évite d’analyser les fichiers générés pour mesurer la couverture ou plusieurs compilations successives.
 
 - **Réentrance** — Une alerte moyenne et une faible portent sur les écritures après l’appel au coordinateur. Le contrat réserve les fonds avant cet appel. Il doit attendre le retour du `requestId` pour enregistrer la correspondance avec la partie. La protection de `play()` et le contrôle de l’appelant du callback ont des rôles distincts.
 - **Horodatage** — Une alerte faible concerne le délai du faucet. Le temps du bloc sert à contrôler les 24 heures. Le tirage provient de Chainlink VRF.
 - **Versions Solidity** — Une information signale les contraintes de version différentes dans les sources et leurs dépendances. Hardhat compile l’ensemble avec la même version.
+- **Événement du simulateur** — Une alerte faible concerne `NestedPlayRejected`, émis après le rappel pour vérifier le motif du refus. Ce comportement est volontaire dans `ReentrantVrfMock`, réservé au test Hardhat. Ce simulateur ne fait pas partie du jeu déployé sur Sepolia.
 
 Cette revue manuelle des alertes ne constitue pas un audit indépendant.
 

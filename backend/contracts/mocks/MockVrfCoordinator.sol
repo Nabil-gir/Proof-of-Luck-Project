@@ -25,7 +25,7 @@ contract MockVrfCoordinator is IVrfCoordinatorV2Plus {
     }
 
     /// @notice Réserve un identifiant et mémorise le consommateur et le budget du callback.
-    function requestRandomWords(RandomWordsRequest calldata request) external returns (uint256 requestId) {
+    function requestRandomWords(RandomWordsRequest calldata request) public virtual returns (uint256 requestId) {
         if (rejectRequests) revert RequestsUnavailable();
         if (request.numWords != 1 || request.subId != 1 || request.requestConfirmations < 3
             || keccak256(request.extraArgs) != keccak256(abi.encodeWithSelector(0x92fd1338, true))) {
