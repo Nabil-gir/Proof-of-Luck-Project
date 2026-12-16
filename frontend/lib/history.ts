@@ -46,8 +46,9 @@ export async function readHistory(player: string, signal: AbortSignal) {
     const events = ["GameRequested", "GameSettled"].map(name => game.getEvent(name).fragment.topicHash);
     const topics = [events, null, zeroPadValue(player, 32)];
     const games = new Map<bigint, HistoryRow>();
-    for (let from = start; from <= end; from += 9500) {
-      const to = Math.min(end, from + 9499);
+    const blockRange = 1400;
+    for (let from = start; from <= end; from += blockRange) {
+      const to = Math.min(end, from + blockRange - 1);
       signal.throwIfAborted();
       const filter = { address: gameAddress, topics, fromBlock: toQuantity(from), toBlock: toQuantity(to) };
       let logs: GameLog[];
