@@ -1,4 +1,4 @@
-import { JsonRpcProvider, toQuantity, zeroPadValue } from "ethers";
+import { FetchRequest, JsonRpcProvider, toQuantity, zeroPadValue } from "ethers";
 import { confirmations, gameChain, isLocalGame } from "./game-config";
 import { openGame } from "./game";
 
@@ -19,11 +19,19 @@ export type HistoryRow = {
   result?: { multiplier: bigint; payout: bigint; hash: string };
 };
 
+function historyProvider(url: string) {
+  const request = new FetchRequest(url);
+  request.timeout = 6000;
+  request.setThrottleParams({ maxAttempts: 1 });
+  return new JsonRpcProvider(request, gameChain.id, { staticNetwork: true, batchMaxCount: 1 });
+}
+
 export async function readHistory(player: string, signal: AbortSignal) {
   const contracts = openGame();
   if (!contracts) throw new Error("Contrat indisponible");
   const { provider, game, gameAddress } = contracts;
-  const archive = isLocalGame ? undefined : new JsonRpcProvider("https://sepolia.gateway.tenderly.co", gameChain.id);
+  const primary = isLocalGame ? provider : historyProvider("https://rpc.sepolia.ethpandaops.io");
+  const archive = isLocalGame ? undefined : historyProvider("https://sepolia.gateway.tenderly.co");
   try {
     const end = Math.max(0, await provider.getBlockNumber() - confirmations + 1);
     const lastId: bigint = await game.lastGameOf(player, { blockTag: end });
@@ -46,19 +54,37 @@ export async function readHistory(player: string, signal: AbortSignal) {
     const events = ["GameRequested", "GameSettled"].map(name => game.getEvent(name).fragment.topicHash);
     const topics = [events, null, zeroPadValue(player, 32)];
     const games = new Map<bigint, HistoryRow>();
-    const blockRange = 1400;
-    for (let from = start; from <= end; from += blockRange) {
-      const to = Math.min(end, from + blockRange - 1);
+    const blockRange = isLocalGame ? 1400 : 9500;
+    const fallbackRange = 1400;
+    const parallel = isLocalGame ? 1 : 3;
+
+    const getLogs = async (rpc: JsonRpcProvider, from: number, to: number): Promise<GameLog[]> => {
       signal.throwIfAborted();
       const filter = { address: gameAddress, topics, fromBlock: toQuantity(from), toBlock: toQuantity(to) };
-      let logs: GameLog[];
+      return rpc.send("eth_getLogs", [filter]);
+    };
+
+    const readRange = async (from: number) => {
+      const to = Math.min(end, from + blockRange - 1);
       try {
-        logs = await provider.send("eth_getLogs", [filter]);
+        return await getLogs(primary, from, to);
       } catch (error) {
-        // Certains nœuds publics ne conservent plus les anciens événements.
         if (!archive || signal.aborted) throw error;
-        logs = await archive.send("eth_getLogs", [filter]);
+        const logs: GameLog[] = [];
+        for (let block = from; block <= to; block += fallbackRange) {
+          logs.push(...await getLogs(archive, block, Math.min(to, block + fallbackRange - 1)));
+        }
+        return logs;
       }
+    };
+
+    for (let from = start; from <= end; from += parallel * blockRange) {
+      const batch: Promise<GameLog[]>[] = [];
+      for (let i = 0; i < parallel && from + i * blockRange <= end; i++) {
+        batch.push(readRange(from + i * blockRange));
+      }
+      const logs = (await Promise.all(batch)).flat();
+      signal.throwIfAborted();
       for (const log of logs) {
         const event = game.interface.parseLog(log);
         if (!event || event.args.player.toLowerCase() !== player.toLowerCase()) continue;
@@ -84,6 +110,7 @@ export async function readHistory(player: string, signal: AbortSignal) {
     }
     return { rows, end };
   } finally {
+    if (primary !== provider) primary.destroy();
     archive?.destroy();
     provider.destroy();
   }
