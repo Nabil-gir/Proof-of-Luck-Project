@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { payouts, roundStatus } from "../lib/round.ts";
+import { betConfirmations, payouts, roundStatus } from "../lib/round.ts";
 
 test("les poids et les gains affichés respectent le cahier des charges", () => {
   assert.equal(payouts.length, 9);
@@ -51,4 +51,14 @@ test("le texte de résultat utilise le montant fourni, et les états terminaux a
     roundStatus({ phase: "failed", message: "Transaction rejetée." }),
     { busy: false, text: "Transaction rejetée." },
   );
+});
+
+test("les confirmations suivent les blocs de la mise, même après un recul de la chaîne", () => {
+  assert.equal(betConfirmations(101, undefined, 3), 0);
+  assert.equal(betConfirmations(99, 100, 3), 0);
+  assert.equal(betConfirmations(100, 100, 3), 1);
+  assert.equal(betConfirmations(101, 100, 3), 2);
+  assert.equal(betConfirmations(102, 100, 3), 3);
+  assert.equal(betConfirmations(200, 100, 3), 3);
+  assert.equal(betConfirmations(101, 100, 5), 2);
 });

@@ -6,8 +6,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useConfig } from "wagmi";
 import { getAccount } from "wagmi/actions";
 import { gameChain, gameNetworkLabel, isLocalGame } from "@/lib/game-config";
-import { checkDeployment, findGameTransaction, formatLuck, luckUnit, openGame, readPlayer, waitForReceipt } from "@/lib/game";
-import type { RoundState } from "@/lib/round";
+import { checkDeployment, findGameTransaction, formatLuck, luckUnit, openGame, readBetReceipt, readPlayer, requestedGameFromReceipt, waitForReceipt } from "@/lib/game";
+import { betConfirmations, type RoundState } from "@/lib/round";
 import { isWalletRefusal, useLuckWallet } from "./wallet-provider";
 
 type Action = "claim" | "play";
@@ -17,6 +17,7 @@ type Activity = {
   phase: "signature" | "broadcast" | "confirmed" | "rejected" | "failed";
   message: string;
   hash?: string;
+  sentAt?: number;
   requestedGame?: { id: bigint; requestId: bigint };
 };
 
@@ -59,7 +60,7 @@ function useGameSession() {
     ? `${address}:${lastGame.id}:${lastGame.requestId}:${lastGame.payout}:${lastGame.failedCallback ?? ""}`
     : undefined;
   const knownGameHash = lastGame?.failedCallback ?? (
-    lastGame?.payout === 0n && requestedGame?.id === lastGame.id ? currentActivity?.hash : undefined
+    lastGame?.payout === 0n && requestedGame?.id === lastGame.id && requestedGame.requestId === lastGame.requestId ? currentActivity?.hash : undefined
   );
   const gameProof = useQuery({
     queryKey: ["game-proof", gameChain.id, contracts?.gameAddress, observationKey],
@@ -67,6 +68,7 @@ function useGameSession() {
     enabled: !!contracts && !!observationKey && !knownGameHash,
     staleTime: Infinity,
     retry: 2,
+    refetchInterval: ({ state }) => lastGame?.payout === 0n && state.status === "error" ? 15_000 : false,
   });
   const observedHash = knownGameHash ?? gameProof.data ?? undefined;
   const pending = !!confirmedRequest || lastGame?.payout === 0n;
@@ -112,12 +114,47 @@ function useGameSession() {
     : { phase: "idle" };
   if (!contracts) round = { phase: "unavailable" };
   else if (confirmedRequest) round = { phase: "awaitingVrf", requestId: confirmedRequest.requestId };
-  else if (availability) round = { phase: "failed", message: availability };
+  else if (availability && round.phase !== "awaitingVrf") round = { phase: "failed", message: availability };
   const roundHash = confirmedRequest && round.phase === "awaitingVrf"
     ? currentActivity?.hash
     : round.phase === "awaitingVrf" || round.phase === "settled"
       ? observedHash
       : round.phase === "failed" && round.message === failedCallbackMessage ? lastGame?.failedCallback : undefined;
+
+  const broadcasting = currentActivity?.action === "play" && currentActivity.phase === "broadcast";
+  const betHash = broadcasting ? currentActivity.hash : round.phase === "awaitingVrf" ? roundHash : undefined;
+  const sentAt = betHash && betHash === currentActivity?.hash ? currentActivity?.sentAt : undefined;
+  const target = isLocalGame ? 1 : deployment.data?.requestConfirmations;
+  const receiptQuery = useQuery({
+    queryKey: ["bet-receipt", gameChain.id, contracts?.gameAddress, address, betHash],
+    queryFn: () => readBetReceipt(contracts!, address!, betHash!),
+    enabled: !!contracts && !!address && !!betHash && !!target,
+    refetchInterval: ({ state: { data } }) =>
+      data && target && betConfirmations(data.head, data.blockNumber, target) === target ? false : 4_000,
+    retry: 1,
+  });
+  const receipt = receiptQuery.data;
+  const blockHash = receipt?.blockHash;
+  const inclusionTime = useQuery({
+    queryKey: ["bet-time", gameChain.id, blockHash],
+    enabled: !!contracts && !!blockHash && !sentAt,
+    queryFn: async () => {
+      const block = await contracts!.provider.getBlock(blockHash!);
+      return block ? block.timestamp * 1000 : null;
+    },
+    staleTime: Infinity,
+  });
+  const head = receipt && (!player || receipt.head > player.blockNumber) ? receipt.head : player?.blockNumber;
+  const progress = {
+    head,
+    target,
+    count: head !== undefined && target && receipt?.request && (broadcasting ||
+      (round.phase === "awaitingVrf" && receipt.request.requestId === round.requestId))
+      ? betConfirmations(head, receipt.blockNumber, target) : undefined,
+    sentAt,
+    minedAt: inclusionTime.data,
+    unavailable: playerQuery.isError || receiptQuery.isError || (!betHash && gameProof.isError),
+  };
 
   useEffect(() => {
     if (!lastGame || !observationKey || (!observedHash && !gameProof.isFetched)) return;
@@ -137,8 +174,9 @@ function useGameSession() {
     if (sending.current || !allowed || !address || !contracts) return;
     sending.current = true;
     const label = action === "play" ? `Mise de ${formatLuck(selectedAmount)} LUCK` : "Réclamation de 100 LUCK";
+    let sentAt: number | undefined;
     const update = (phase: Activity["phase"], message: string, hash?: string, requestedGame?: Activity["requestedGame"]) => {
-      setActivity({ action, phase, message, hash, requestedGame, player: address });
+      setActivity({ action, phase, message, hash, sentAt, requestedGame, player: address });
       record(message, phase === "confirmed" ? "success" : phase === "failed" || phase === "rejected" ? "error" : "info", hash);
     };
     let hash: string | undefined;
@@ -161,19 +199,12 @@ function useGameSession() {
       update("signature", `${label} · confirme la transaction dans ton wallet.`);
       const transaction = await (action === "claim" ? game.claimDaily() : game.play(selectedStake));
       hash = transaction.hash;
+      sentAt = Date.now();
       update("broadcast", `${label} · transaction envoyée, confirmation attendue sur ${gameNetworkLabel}.`, hash);
       const receipt = await waitForReceipt(transaction);
       const confirmed = `${label} · transaction confirmée sur ${gameNetworkLabel}.`;
       if (action === "play") {
-        const requestTopic = game.getEvent("GameRequested").fragment.topicHash;
-        const requestLog = receipt.logs.find((log) =>
-          log.address.toLowerCase() === contracts.gameAddress.toLowerCase() && log.topics[0] === requestTopic,
-        );
-        const request = requestLog && game.interface.parseLog(requestLog);
-        const requestedGame = request && request.args.player.toLowerCase() === address.toLowerCase()
-          ? { id: request.args.gameId as bigint, requestId: request.args.requestId as bigint }
-          : undefined;
-        update("confirmed", confirmed, receipt.hash, requestedGame);
+        update("confirmed", confirmed, receipt.hash, requestedGameFromReceipt(contracts, address, receipt));
       }
       await playerQuery.refetch();
       if (action === "claim") update("confirmed", confirmed, receipt.hash);
@@ -195,7 +226,7 @@ function useGameSession() {
     }
   }
   return {
-    player, availability, round, roundHash, activity: currentActivity, canPlay, canClaim,
+    player, availability, round, roundHash, progress, activity: currentActivity, canPlay, canClaim,
     faucetEmpty, playBlock, options, selectedStake, canSelectStake,
     setStakeChoice, execute,
   } as const;

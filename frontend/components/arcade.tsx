@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -22,6 +23,7 @@ import {
   RadioTower,
   ShieldCheck,
   Ticket,
+  Timer,
   TriangleAlert,
   Wallet,
 } from "lucide-react";
@@ -80,6 +82,77 @@ function Header({ view }: { view: View }) {
   );
 }
 
+function Elapsed({ start, sent }: { start: number; sent: boolean }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(interval);
+  }, []);
+  const elapsed = Math.max(0, Math.floor((now - start) / 1000));
+  const minutes = Math.floor(elapsed / 60);
+  const twoDigits = (n: number) => String(n).padStart(2, "0");
+  return (
+    <span className="draw-time" role="timer" aria-live="off">
+      <Timer size={14} aria-hidden="true" />
+      {minutes >= 60 && Math.floor(minutes / 60) + " h "}{twoDigits(minutes % 60)}:{twoDigits(elapsed % 60)}
+      {sent ? " depuis l’envoi" : " depuis l’inclusion"}
+    </span>
+  );
+}
+
+function BetProgress({ hash, requestId, message }: { hash?: string; requestId?: bigint; message: string }) {
+  const { progress } = useGame();
+  const { count, target, head, sentAt, minedAt, unavailable } = progress;
+  const included = requestId !== undefined || !!count;
+  const waiting = isLocalGame ? included : !!target && count === target;
+  const filled = isLocalGame && included ? 1 : count ?? 0;
+  const start = sentAt ?? minedAt;
+  const Icon = waiting ? RadioTower : Blocks;
+  const title = waiting ? (isLocalGame ? "Tirage en cours" : "En attente du tirage Chainlink")
+    : included ? "Mise incluse dans un bloc" : "Confirmation de la mise en cours";
+  return (
+    <div className="game-status" data-pending="true">
+      <div className="draw-orbit" aria-hidden="true"><Icon size={15} /></div>
+      <div id="round-status" className="game-status-copy">
+        <div role="status" aria-atomic="true">
+          <strong>{title}</strong>
+          {unavailable ? "Lecture du réseau interrompue. Nouvelle tentative en cours."
+            : isLocalGame ? message
+            : !included ? "En attente d’inclusion sur Sepolia."
+            : !hash ? "Requête VRF enregistrée. Résultat en attente."
+            : count === undefined ? "Vérification des confirmations…"
+            : <>{count}/{target} confirmations sur Sepolia</>}
+        </div>
+        {hash && <TransactionProof hash={hash} label="Mise sur Etherscan" className="round-proof" />}
+      </div>
+      <Link href="/journal" className="draw-link">
+        Suivre dans le journal <ArrowUpRight size={14} aria-hidden="true" />
+      </Link>
+      <div className="bet-track" aria-hidden="true">
+        <span className="bet-blocks">
+          {Array.from({ length: target ?? 1 }, (_, index) => (
+            <span key={index} data-state={
+              index < filled ? "done"
+                : !included && index === 0 ? "active" : undefined
+            } />
+          ))}
+        </span>
+        <span data-state={waiting ? "active" : undefined} />
+      </div>
+      <div className="draw-details">
+        {start && <Elapsed start={start} sent={!!sentAt} />}
+        {head !== undefined && <span>Bloc n° {number.format(head)}</span>}
+        {!isLocalGame && requestId !== undefined && (
+          <details>
+            <summary>Requête VRF</summary>
+            <code>{requestId.toString()}</code>
+          </details>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Roulette() {
   const {
     round, roundHash, activity, canPlay, playBlock, player, options,
@@ -90,8 +163,6 @@ function Roulette() {
   const active = transaction?.phase === "signature" || confirming;
   const drawing = round.phase === "awaitingVrf" && !active;
   const settled = round.phase === "settled" && !active ? round : undefined;
-  const pendingTitle = confirming ? "Confirmation de la mise en cours" : drawing ? "Tirage en cours" : undefined;
-  const PendingIcon = confirming ? Blocks : RadioTower;
   const status = roundStatus(round, isLocalGame);
   const transactionMessage = active || transaction?.phase === "rejected" || transaction?.phase === "failed";
   const blockMessage = (round.phase === "idle" || settled) ? playBlock : undefined;
@@ -99,7 +170,7 @@ function Roulette() {
   const message = (transactionMessage ? transaction?.message : undefined)
     ?? (resultProof ? status.text : blockMessage ?? status.text);
   const proofHash = transactionMessage ? transaction?.hash : roundHash;
-  const proofLabel = resultProof ? "Versement sur Etherscan" : drawing ? "Mise sur Etherscan" : "Voir sur Etherscan";
+  const proofLabel = resultProof ? "Versement sur Etherscan" : "Voir sur Etherscan";
   const showMessage = !settled || message !== status.text || resultProof;
   return (
     <section
@@ -154,26 +225,26 @@ function Roulette() {
           {`Miser ${number.format(selectedStake)} LUCK`}
         </Button>
       </div>
-      <div className="game-status" data-pending={!!pendingTitle} data-empty={!showMessage}>
-        {pendingTitle ? (
-          <div className="draw-orbit" aria-hidden="true"><PendingIcon size={15} /></div>
-        ) : showMessage && <Info size={15} aria-hidden="true" />}
-        <div id="round-status" className="game-status-copy" role="status">
-          {pendingTitle && <strong>{pendingTitle}</strong>}
-          {showMessage && (
-            <div>
-              {message}
-              {proofHash && <TransactionProof hash={proofHash} label={proofLabel} className="round-proof" />}
-            </div>
-          )}
-          {resultProof && blockMessage && <div>{blockMessage}</div>}
+      {confirming || drawing ? (
+        <BetProgress
+          hash={confirming ? transaction.hash : roundHash}
+          requestId={drawing ? round.requestId : undefined}
+          message={confirming ? transaction.message : status.text}
+        />
+      ) : (
+        <div className="game-status" data-empty={!showMessage}>
+          {showMessage && <Info size={15} aria-hidden="true" />}
+          <div id="round-status" className="game-status-copy" role="status">
+            {showMessage && (
+              <div>
+                {message}
+                {proofHash && <TransactionProof hash={proofHash} label={proofLabel} className="round-proof" />}
+              </div>
+            )}
+            {resultProof && blockMessage && <div>{blockMessage}</div>}
+          </div>
         </div>
-        {pendingTitle && (
-          <Link href="/journal" className="draw-link">
-            Suivre dans le journal <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        )}
-      </div>
+      )}
     </section>
   );
 }

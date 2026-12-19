@@ -45,20 +45,21 @@ type Contracts = NonNullable<ReturnType<typeof openGame>>;
 export async function checkDeployment(contracts: Contracts) {
   const { provider, game, gameAddress } = contracts;
   if (await provider.getCode(gameAddress) === "0x") throw new Error("Contrat absent du réseau.");
-  const [coordinator, options, maxMultiplier, maxPending, decimals] = await Promise.all([
+  const [coordinator, options, maxMultiplier, maxPending, decimals, requestConfirmations] = await Promise.all([
     game.coordinator() as Promise<string>,
     game.stakeOptions() as Promise<bigint[]>,
     game.MAX_MULTIPLIER() as Promise<bigint>,
     game.MAX_PENDING() as Promise<bigint>,
     game.decimals() as Promise<bigint>,
+    game.REQUEST_CONFIRMATIONS() as Promise<bigint>,
   ]);
   if (
     (!isLocalGame && coordinator.toLowerCase() !== sepoliaCoordinator) ||
     options.length === 0 || options.some((amount) => amount <= 0n || amount > 1000n) ||
     maxMultiplier !== 36n || maxPending !== 10n ||
-    decimals !== 18n
+    decimals !== 18n || requestConfirmations < 1n
   ) throw new Error("Déploiement inattendu.");
-  return { options: Array.from(options) as bigint[] };
+  return { requestConfirmations: Number(requestConfirmations), options: Array.from(options) as bigint[] };
 }
 
 export async function readPlayer({ provider, game, gameAddress, coordinator }: Contracts, player: string) {
@@ -97,7 +98,7 @@ export async function readPlayer({ provider, game, gameAddress, coordinator }: C
       }
     }
   }
-  return { balance, nextClaimAt, supply, cap, lastGame, blockTag, freeReserve: treasury - reserved, pendingGames, timestamp: BigInt(block.timestamp) };
+  return { balance, nextClaimAt, supply, cap, lastGame, blockTag, blockNumber, freeReserve: treasury - reserved, pendingGames, timestamp: BigInt(block.timestamp) };
 }
 
 export async function findGameTransaction(
@@ -112,6 +113,30 @@ export async function findGameTransaction(
   const filter = game.filters[event](lastGame.id, player, lastGame.requestId);
   const events = await game.queryFilter(filter, Math.max(0, blockTag - 127), blockTag);
   return events[0]?.transactionHash;
+}
+
+export function requestedGameFromReceipt(contracts: Contracts, player: string, receipt: TransactionReceipt) {
+  const { game, gameAddress } = contracts;
+  const topic = game.getEvent("GameRequested").fragment.topicHash;
+  for (const log of receipt.logs) {
+    if (log.address.toLowerCase() !== gameAddress.toLowerCase() || log.topics[0] !== topic) continue;
+    const request = game.interface.parseLog(log);
+    if (request?.args.player.toLowerCase() === player.toLowerCase()) {
+      return { id: request.args.gameId as bigint, requestId: request.args.requestId as bigint };
+    }
+  }
+}
+
+export async function readBetReceipt(contracts: Contracts, player: string, hash: string) {
+  const { provider } = contracts;
+  const [receipt, head] = await Promise.all([
+    provider.getTransactionReceipt(hash),
+    provider.getBlockNumber(),
+  ]);
+  if (!receipt || receipt.status !== 1 || receipt.blockNumber > head) return { head };
+  const request = requestedGameFromReceipt(contracts, player, receipt);
+  if (!request) return { head };
+  return { head, request, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash };
 }
 
 export async function waitForReceipt(transaction: TransactionResponse): Promise<TransactionReceipt> {

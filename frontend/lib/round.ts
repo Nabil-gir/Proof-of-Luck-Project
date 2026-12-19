@@ -36,6 +36,11 @@ export function roundStatus(state: RoundState, local = false) {
   }
 }
 
+export function betConfirmations(head: number, inclusion: number | undefined, target: number) {
+  if (inclusion === undefined || head < inclusion) return 0;
+  return Math.min(target, head - inclusion + 1);
+}
+
 export const payouts = [
   { gross: 4, weight: 4000 },
   { gross: 7, weight: 2500 },

@@ -124,6 +124,7 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
   await picker.selectOption("75");
   await expect(page.getByRole("button", { name: /Approuver/ })).toHaveCount(0);
   const play = page.getByRole("button", { name: "Miser 75 LUCK" });
+  const track = page.locator(".bet-track");
   const orbit = page.locator(".game-status .draw-orbit");
   const proof = round.locator(".round-proof");
   await play.click();
@@ -136,6 +137,7 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
   await expect(proof).toHaveCount(0);
   await expect(frame).toHaveAttribute("data-busy", "false");
   await expect(orbit).toHaveCount(0);
+  await expect(track).toHaveCount(0);
 
   await rpc.send("evm_setAutomine", [false]);
   let stakeHash: string | null = null;
@@ -149,6 +151,8 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
     await expect(proof).toHaveAttribute("title", /^0x[0-9a-f]{64}$/i);
     stakeHash = await proof.getAttribute("title");
     await expect(orbit).toBeVisible();
+    await expect(track.locator("[data-state=done]")).toHaveCount(0);
+    await expect(page.getByRole("timer")).toContainText("depuis l’envoi");
     await expect(frame).toHaveAttribute("data-busy", "true");
     await expect(page.getByText("Tirage en cours", { exact: true })).toHaveCount(0);
     await expect(page.locator(".wheel-result")).toHaveCount(0);
@@ -159,6 +163,7 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
   }
   await expect(round).toContainText("En attente du VRF simulé", { timeout: 15_000 });
   await expect(round).not.toContainText("Confirmation de la mise en cours");
+  await expect(track.locator("[data-state=done]")).toHaveCount(1);
   await expect(frame).toHaveAttribute("data-busy", "true");
   await expect(page.getByText("Tirage en cours", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Suivre dans le journal" })).toHaveAttribute("href", "/journal");
@@ -190,6 +195,7 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
   await page.reload();
   await expect(round).toContainText(`Requête VRF n° ${requestId}`);
   await expect(proof).toHaveAttribute("title", stakeHash!);
+  await expect(page.getByRole("timer")).toContainText("depuis l’inclusion");
   const mock = new Contract(coordinator, ["function fulfill(uint256,uint256)"], deployer);
   const fulfillment = await mock.fulfill(requestId, 3_999);
   await fulfillment.wait();
@@ -197,6 +203,8 @@ test("mise variable en une signature et gain versé au solde sur Hardhat", async
   const result = page.locator(".bet-row .wheel-result");
   const multiplier = result.locator(".wheel-multiplier");
   await expect(multiplier).toHaveText("×0,4");
+  await expect(track).toHaveCount(0);
+  await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(multiplier).toHaveCSS("font-weight", "800");
   await expect(page.locator(".scene .wheel-result")).toHaveCount(0);
   await expect(multiplier).toHaveCSS("animation-name", "result-colors");

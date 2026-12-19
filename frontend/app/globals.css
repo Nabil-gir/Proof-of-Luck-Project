@@ -612,7 +612,52 @@ button.bet-button:disabled {
   margin-bottom: 2px;
   color: #fff1fb;
 }
-.game-status[data-pending="true"] .game-status-copy > div { font-size: 0.81rem; }
+.game-status[data-pending="true"] .game-status-copy > div {
+  display: inline;
+  font-size: 0.81rem;
+}
+.bet-track, .bet-blocks, .draw-details, .draw-time {
+  display: flex;
+  align-items: center;
+}
+.bet-track, .draw-details { grid-column: 1 / -1; }
+.bet-track { gap: 7px; }
+.bet-blocks { gap: 3px; flex: 3; }
+.bet-blocks:has(:only-child) { flex: 1; }
+.bet-track > span:not(.bet-blocks), .bet-blocks > span {
+  flex: 1;
+  height: 6px;
+  border-radius: 6px;
+  background: #ffffff20;
+}
+.bet-track span[data-state="done"] {
+  background: linear-gradient(95deg, #ffae99, #ff98cf 52%, #cbabff);
+  box-shadow: 0 0 8px #ff8ac533;
+}
+.bet-track span[data-state="active"] {
+  background: linear-gradient(100deg, #514158 28%, #ff95cc 41%, #c7a6ff 50%, #8ff5ff 59%, #514158 72%) 22% 50% / 220% 100%;
+  animation: draw-pulse 1.6s ease-in-out infinite alternate;
+  box-shadow: 0 0 10px #b19dff66;
+}
+@keyframes draw-pulse {
+  to { background-position: 78% 50%; }
+}
+.draw-details {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  color: #d3c4d6;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.draw-time { gap: 5px; }
+.draw-time svg { color: #ffb9cf; }
+.draw-details summary { cursor: pointer; color: #a6f1f3; }
+.draw-details details[open] { width: 100%; }
+.draw-details code { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .bet-track span[data-state="active"] { animation: none; }
+}
 @media (max-width: 520px) {
   .game-status[data-pending="true"] {
     grid-template-columns: auto minmax(0, 1fr);
