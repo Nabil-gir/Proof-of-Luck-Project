@@ -513,7 +513,7 @@ export function Arcade({ view }: { view: View }) {
     view === "game"
       ? isLocalGame
         ? "Démonstration sur Hardhat avec VRF simulé."
-        : "Roulette de démonstration sur Sepolia · Crédits V2 non transférables."
+        : "Roulette de démonstration sur Sepolia."
       : view === "journal"
         ? "Retrouve les actions observées depuis l’ouverture de cette session."
         : view === "sepolia" ? "Les ETH de test couvrent les frais du réseau. Les LUCK servent uniquement à miser."
