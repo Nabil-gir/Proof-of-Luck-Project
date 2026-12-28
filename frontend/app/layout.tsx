@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import "@rainbow-me/rainbowkit/styles.css";
 import "./globals.css";
 import { WalletProvider } from "@/components/wallet-provider";
@@ -18,6 +19,7 @@ export default function RootLayout({
         <WalletProvider>
           <GameProvider>{children}</GameProvider>
         </WalletProvider>
+        <Analytics />
       </body>
     </html>
   );
