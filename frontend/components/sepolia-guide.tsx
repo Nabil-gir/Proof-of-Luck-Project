@@ -45,18 +45,19 @@ export function SepoliaGuide() {
             {copyError && <p role="status">Sélectionne et copie ton adresse manuellement.</p>}
           </li>
           <li>
-            <h2>Demande des ETH de test</h2>
-            <p>Ouvre le faucet externe de PK910, colle ton adresse puis sélectionne <strong>Start Mining</strong>. Le calcul utilise ton processeur et consomme de l’énergie. Tu peux aussi choisir un autre faucet.</p>
-            <a className="gas-external" href="https://sepolia-faucet.pk910.de/" target="_blank" rel="noopener noreferrer">
-              Ouvrir le faucet PK910 <ArrowUpRight size={16} />
+            <h2>Demande 0,05 ETH Sepolia</h2>
+            <p>Sur Google Cloud, vérifie que le réseau sélectionné est <strong>Ethereum Sepolia</strong>. Colle ton adresse publique dans le champ <strong>Wallet address or ENS name</strong>, puis clique sur <strong>Get 0.05 Sepolia ETH</strong>.</p>
+            <a className="gas-external" href="https://cloud.google.com/application/web3/faucet/ethereum/sepolia" target="_blank" rel="noopener noreferrer">
+              Ouvrir le faucet Google Cloud <ArrowUpRight size={16} />
             </a>
+            <p>Google limite les demandes par compte et par adresse. Si Google exige un solde en ETH sur le réseau principal, choisis un autre faucet gratuit. N’achète rien.</p>
             <a className="gas-alternative" href="https://ethereum.org/fr/developers/docs/networks/#sepolia" target="_blank" rel="noopener noreferrer">
               Autres faucets sur ethereum.org <ArrowUpRight size={13} />
             </a>
           </li>
           <li>
-            <h2>Récupère les ETH Sepolia</h2>
-            <p>Une fois le minimum indiqué par le faucet atteint, arrête le calcul et réclame les ETH. Vérifie leur arrivée sur le même compte Sepolia. La disponibilité et le délai dépendent du faucet.</p>
+            <h2>Vérifie ton solde</h2>
+            <p>Dans MetaMask, vérifie que les ETH sont arrivés sur le même compte, sur Sepolia. Le délai dépend du réseau. Ces ETH de test servent à payer les frais de réclamation et de mise.</p>
           </li>
           <li>
             <h2>Réclame tes 100 LUCK</h2>
@@ -85,7 +86,7 @@ export function SepoliaGuide() {
             <h2>À vérifier avant de jouer</h2>
           </div>
           <p>Utilise un compte de test distinct, sans fonds réels. Ne paie rien pour obtenir des ETH de test. Ne communique jamais ta phrase de récupération ni ta clé privée.</p>
-          <p>Le faucet PK910 est indépendant de Proof of Luck. Vérifie le domaine <strong>sepolia-faucet.pk910.de</strong> avant de coller ton adresse.</p>
+          <p>Vérifie que tu es sur <strong>cloud.google.com</strong> avant de coller ton adresse. Proof of Luck ne la transmet pas automatiquement au faucet.</p>
         </section>
       </div>
     </div>
