@@ -63,8 +63,8 @@ const [artifact, html, js] = await Promise.all([
 const gameArtifact = JSON.parse(artifact) as { abi: string[]; bytecode: string };
 const folder = new URL("../../.qa/", import.meta.url);
 await mkdir(folder, { recursive: true });
-const progressPath = new URL("sepolia-deployment.json", folder);
-const temporaryPath = new URL("sepolia-deployment.tmp", folder);
+const progressPath = new URL("sepolia-credits-v2.json", folder);
+const temporaryPath = new URL("sepolia-credits-v2.tmp", folder);
 const fingerprint = [chain, wallet, coordinatorAddress, keyHash, deposit, keccak256(gameArtifact.bytecode), subscriptionId].join("/");
 let progress: Progress = await readFile(progressPath, "utf8")
   .then((text) => JSON.parse(text) as Progress)
@@ -102,7 +102,7 @@ async function prepare(): Promise<Prepared | undefined> {
       return describe(step, "Financer l’abonnement VRF", `Dépôt de ${formatEther(deposit)} ETH Sepolia. Les frais réseau sont indiqués par MetaMask.`, coordinatorInterface.encodeFunctionData("fundSubscriptionWithNative", [progress.subscriptionId]), coordinatorAddress, deposit);
     case "game": {
       const contract = new ContractFactory(gameArtifact.abi, gameArtifact.bytecode);
-      return describe(step, "Déployer le jeu et le jeton LUCK", "Le contrat crée directement sa réserve de 100 millions de LUCK et fixe le coordinateur VRF.", (await contract.getDeployTransaction(coordinatorAddress, keyHash, progress.subscriptionId)).data);
+      return describe(step, "Déployer Proof of Luck V2 sur Sepolia", "Le contrat crée directement sa réserve de 100 millions de LUCK et fixe le coordinateur VRF.", (await contract.getDeployTransaction(coordinatorAddress, keyHash, progress.subscriptionId)).data);
     }
     case "consumer":
       return describe(step, "Inscrire le jeu comme consommateur VRF", `Le contrat ${progress.game} pourra demander des tirages avec cet abonnement.`, coordinatorInterface.encodeFunctionData("addConsumer", [progress.subscriptionId, progress.game]), coordinatorAddress);
@@ -142,6 +142,7 @@ async function validateResult(step: Step, receipt: TransactionReceipt): Promise<
       if (getAddress(vrf) !== coordinatorAddress || sub.toString() !== progress.subscriptionId) {
         throw new Error("Configuration VRF inattendue.");
       }
+      if (await game.GAME_VERSION() !== 2n || await game.keyHash() !== keyHash) throw new Error("Version ou clé VRF inattendue.");
       if (await game.balanceOf(receipt.contractAddress) !== reserve || await game.cap() !== parseEther("110000000")) {
         throw new Error("Réserve ou plafond du jeton inattendu.");
       }

@@ -1,6 +1,6 @@
-# Proof of Luck
+# Proof of Luck V2
 
-Roulette pédagogique sur Ethereum Sepolia. Le joueur mise des LUCK, un jeton de test sans valeur monétaire. Il peut vérifier sur la blockchain ce qu’il a misé et ce que le contrat lui a versé.
+Roulette pédagogique sur Ethereum Sepolia. Le joueur mise des crédits LUCK non transférables. Aucun achat ni retrait d’argent. [Obtenir des ETH Sepolia pour les frais réseau](https://proof-of-luck.vercel.app/sepolia). Il peut vérifier sur la blockchain ce qu’il a misé et ce que le contrat lui a versé.
 
 [Ouvrir la salle de jeu](https://proof-of-luck.vercel.app) · [Retrouver une partie](https://proof-of-luck.vercel.app/historique) · [Consulter les règles](https://proof-of-luck.vercel.app/regles)
 
@@ -86,7 +86,7 @@ Cette option lance Next.js sur l’ordinateur et utilise le contrat public. Si l
 Dans `frontend/.env.local`, ajouter ou mettre à jour cette variable en conservant les autres réglages. Le [fichier d’exemple](frontend/.env.example) indique les variables disponibles.
 
 ```dotenv
-NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS=0x569c40DE03c05d6b90Bd53844efa1D6fD2B3Ee77
+NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS=0x4066A273C3cebbfb2e66d565A11A70Bed67cf582
 ```
 
 ```powershell
@@ -124,7 +124,9 @@ Si le coordinateur refuse immédiatement la demande, la transaction est annulée
 
 ## Déploiement Sepolia
 
-Le jeton et le jeu partagent l’adresse `0x569c40DE03c05d6b90Bd53844efa1D6fD2B3Ee77`. Le contrat demande trois confirmations à Chainlink, détient une réserve initiale de 100 millions de LUCK et est inscrit comme consommateur VRF. [Déploiement](https://sepolia.etherscan.io/tx/0xc01ed509b32debe0acdc53cdda7e8b7f7078d2a16676fa85002f8ba0e6929196) · [Inscription auprès de Chainlink](https://sepolia.etherscan.io/tx/0xc28b17bf64d2dbb1b45bf4121ab804f82ed0cc607863bb9d8e25d1c4ad49712f) · [Sources vérifiées](https://repo.sourcify.dev/11155111/0x569c40DE03c05d6b90Bd53844efa1D6fD2B3Ee77) · [Code sur Etherscan](https://sepolia.etherscan.io/address/0x569c40DE03c05d6b90Bd53844efa1D6fD2B3Ee77#code) · [Jeton LUCK](https://sepolia.etherscan.io/token/0x569c40DE03c05d6b90Bd53844efa1D6fD2B3Ee77)
+Le contrat [Proof of Luck V2](https://sepolia.etherscan.io/address/0x4066A273C3cebbfb2e66d565A11A70Bed67cf582) est déployé au bloc 12 429 874. [Déploiement](https://sepolia.etherscan.io/tx/0xd6b1d201dbf23c074885ec7d43a8124edad2bba9fd08d4fceaff2314b88db65a) · [Inscription auprès de Chainlink](https://sepolia.etherscan.io/tx/0x9b8e0d5fc87383fb62e9b222107fe08bdcc507f91facec71989608b064cc3147)
+
+La V2 a son propre historique et ses propres soldes. La V1 reste indépendante sur Sepolia. Les appels publics à `transfer`, `transferFrom` et `approve` échouent sur la V2. Les mises et les versements utilisent les transferts internes du contrat.
 
 ### Déployer un nouveau jeu
 
@@ -138,7 +140,7 @@ npm.cmd --prefix backend run build
 npm.cmd --prefix backend run sepolia:prepare
 ```
 
-Ouvrir [la page locale de signature](http://127.0.0.1:3214) et vérifier chaque transaction dans MetaMask. Le script attend deux confirmations et vérifie la configuration sur la chaîne. Le fichier `.qa/sepolia-deployment.json` permet de reprendre un déploiement avec la même configuration et les mêmes artefacts.
+Ouvrir [la page locale de signature](http://127.0.0.1:3214) et vérifier chaque transaction dans MetaMask. Le script attend deux confirmations et vérifie la configuration sur la chaîne. Le fichier `.qa/sepolia-credits-v2.json` permet de reprendre un déploiement avec la même configuration et les mêmes artefacts.
 
 Contrôler le reçu sur Etherscan, inscrire le nouveau jeu comme consommateur VRF et vérifier le financement de l’abonnement avant de miser. Pour raccorder le site, mettre à jour `NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS` puis relancer le front. Sur Vercel, choisir `frontend/` comme racine du projet Next.js et redéployer après modification des variables.
 
@@ -170,12 +172,12 @@ Le [coordinateur de test](backend/contracts/mocks/ReentrantVrfMock.sol) tente de
 
 ### Résultats
 
-Les 11 tests Hardhat (3 pour le jeton et 8 pour le jeu) et les 3 tests unitaires du front-end ont réussi.
+Les 15 tests Hardhat incluent les [restrictions de transfert et le refus de paiements en ETH](backend/test/Credits.test.ts).
 
 | Contrat | Lignes couvertes | Instructions couvertes |
 | --- | ---: | ---: |
-| LuckyToken | 9/9 | 100 % |
-| ProofOfLuck | 74/74 | 100 % |
+| LuckyToken | 100 % | 100 % |
+| ProofOfLuck | 100 % | 100 % |
 
 La mesure exclut les contrats de simulation. Elle indique quelles lignes ont été exécutées et ne garantit pas que tous les cas sont testés.
 

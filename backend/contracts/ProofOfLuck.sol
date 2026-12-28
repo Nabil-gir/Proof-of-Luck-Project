@@ -23,6 +23,7 @@ contract ProofOfLuck is LuckyToken, ReentrancyGuard {
     IVrfCoordinatorV2Plus public immutable coordinator;
     bytes32 public immutable keyHash;
     uint256 public immutable subscriptionId;
+    uint256 public immutable deploymentBlock;
 
     struct Game {
         address player;
@@ -43,6 +44,7 @@ contract ProofOfLuck is LuckyToken, ReentrancyGuard {
     error GameAlreadyPending(uint256 gameId);
     error PendingLimitReached();
     error InsufficientReserve(uint256 balance, uint256 obligations);
+    error InvalidRequestId();
     error DuplicateRequest(uint256 requestId);
     error OnlyCoordinatorCanFulfill(address caller, address expected);
 
@@ -62,6 +64,7 @@ contract ProofOfLuck is LuckyToken, ReentrancyGuard {
         coordinator = vrf;
         keyHash = gasLane;
         subscriptionId = subId;
+        deploymentBlock = block.number;
     }
 
 
@@ -117,6 +120,7 @@ contract ProofOfLuck is LuckyToken, ReentrancyGuard {
                 extraArgs: abi.encodeWithSelector(VRF_EXTRA_ARGS_V1, true)
             })
         );
+        if (requestId == 0) revert InvalidRequestId();
         if (gameByRequest[requestId] != 0) revert DuplicateRequest(requestId);
         _games[gameId] = Game(msg.sender, stakeLuck, 0, requestId);
         gameByRequest[requestId] = gameId;

@@ -45,19 +45,20 @@ type Contracts = NonNullable<ReturnType<typeof openGame>>;
 export async function checkDeployment(contracts: Contracts) {
   const { provider, game, gameAddress } = contracts;
   if (await provider.getCode(gameAddress) === "0x") throw new Error("Contrat absent du réseau.");
-  const [coordinator, options, maxMultiplier, maxPending, decimals, requestConfirmations] = await Promise.all([
+  const [coordinator, options, maxMultiplier, maxPending, decimals, requestConfirmations, version] = await Promise.all([
     game.coordinator() as Promise<string>,
     game.stakeOptions() as Promise<bigint[]>,
     game.MAX_MULTIPLIER() as Promise<bigint>,
     game.MAX_PENDING() as Promise<bigint>,
     game.decimals() as Promise<bigint>,
     game.REQUEST_CONFIRMATIONS() as Promise<bigint>,
+    game.GAME_VERSION() as Promise<bigint>,
   ]);
   if (
     (!isLocalGame && coordinator.toLowerCase() !== sepoliaCoordinator) ||
     options.length === 0 || options.some((amount) => amount <= 0n || amount > 1000n) ||
     maxMultiplier !== 36n || maxPending !== 10n ||
-    decimals !== 18n || requestConfirmations < 1n
+    version !== 2n || decimals !== 18n || requestConfirmations < 1n
   ) throw new Error("Déploiement inattendu.");
   return { requestConfirmations: Number(requestConfirmations), options: Array.from(options) as bigint[] };
 }
@@ -66,7 +67,7 @@ export async function readPlayer({ provider, game, gameAddress, coordinator }: C
   const blockNumber = await provider.getBlockNumber();
   const blockTag = Math.max(0, blockNumber - confirmations + 1);
   const atBlock = { blockTag };
-  const [balance, nextClaimAt, supply, cap, lastId, block, treasury, reserved, pendingGames] = await Promise.all([
+  const [balance, nextClaimAt, supply, cap, lastId, block, treasury, reserved, pendingGames, gasBalance] = await Promise.all([
     game.balanceOf(player, atBlock) as Promise<bigint>,
     game.nextClaimAt(player, atBlock) as Promise<bigint>,
     game.totalSupply(atBlock) as Promise<bigint>,
@@ -76,6 +77,7 @@ export async function readPlayer({ provider, game, gameAddress, coordinator }: C
     game.balanceOf(gameAddress, atBlock) as Promise<bigint>,
     game.reservedMaxPayouts(atBlock) as Promise<bigint>,
     game.pendingGames(atBlock) as Promise<bigint>,
+    provider.getBalance(player, blockTag).catch(() => undefined),
   ]);
   if (!block) throw new Error("Bloc indisponible.");
   let lastGame: { id: bigint; requestId: bigint; payout: bigint; multiplierTenths: bigint; stakeLuck: bigint; failedCallback?: string } | undefined;
@@ -98,7 +100,7 @@ export async function readPlayer({ provider, game, gameAddress, coordinator }: C
       }
     }
   }
-  return { balance, nextClaimAt, supply, cap, lastGame, blockTag, blockNumber, freeReserve: treasury - reserved, pendingGames, timestamp: BigInt(block.timestamp) };
+  return { balance, gasBalance, nextClaimAt, supply, cap, lastGame, blockTag, blockNumber, freeReserve: treasury - reserved, pendingGames, timestamp: BigInt(block.timestamp) };
 }
 
 export async function findGameTransaction(

@@ -911,6 +911,7 @@ th:last-child {
   padding-top: 12px;
 }
 footer {
+  flex-wrap: wrap;
   color: #b6aabf;
   font-size: 0.79rem;
   padding-bottom: 22px;
@@ -1235,4 +1236,78 @@ footer svg {
   .archive-pages button { padding-inline: 5px; }
   nav { gap: 4px; }
   nav a { font-size: clamp(0.74rem, 3.6vw, 0.9rem); }
+}
+
+.gas-guide-link, .gas-external, .gas-address button, .gas-alternative {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  font-size: .84rem;
+  font-weight: 600;
+  border-radius: 9px;
+}
+.gas-guide-link, .gas-address button {
+  background: #312940;
+  color: #e2ceff;
+  border: 1px solid #554268;
+  padding: 7px 10px;
+}
+.gas-guide-link { margin-bottom: 9px; width: 100%; text-align: center; }
+.gas-guide-link svg { flex: none; }
+.gas-guide-link:hover, .gas-address button:hover { background: #49365a; }
+.gas-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(290px, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.gas-side { display: grid; min-width: 0; gap: 16px; }
+.gas-layout p { color: #ccc2d1; font-size: .94rem; line-height: 1.55; margin-top: 9px; }
+.gas-layout strong { color: #fff0fb; font-weight: 600; }
+.gas-steps { padding: clamp(16px, 2.4vw, 32px); }
+.gas-steps ol { counter-reset: step; }
+.gas-steps li { position: relative; counter-increment: step; padding-left: 48px; }
+.gas-steps li:not(:last-child) { padding-bottom: 24px; }
+.gas-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #25172a;
+  background: linear-gradient(125deg,#ffc49d,#f39dbe);
+  font-weight: 750;
+}
+.gas-steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 37px;
+  bottom: 7px;
+  width: 1px;
+  background: #554258;
+}
+.gas-steps h2 { font-size: 1.15rem; font-weight: 650; letter-spacing: -.025em; }
+.gas-external {
+  margin-top: 14px;
+  padding: 9px 16px;
+  background: linear-gradient(110deg,#ffbf99,#f59cbd);
+  color: #211524;
+  font-weight: 700;
+}
+.gas-external:hover { filter: brightness(1.09); }
+.gas-alternative { margin: 10px 0 0 12px; color: #a0efea; text-decoration: underline; text-underline-offset: 3px; }
+.gas-layout .gas-value { margin: 16px 0 6px; color: #f3deff; font-weight: 650; font-size: 1.1rem; overflow-wrap: anywhere; }
+.gas-address { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.gas-address code { font-size: .81rem; overflow-wrap: anywhere; color: #a0efea; }
+@media (max-width: 810px) {
+  .gas-layout { grid-template-columns: minmax(0,1fr); }
+  .gas-steps li { padding-left: 41px; }
+  .gas-alternative { margin-left: 0; display: flex; justify-content: flex-start; }
 }

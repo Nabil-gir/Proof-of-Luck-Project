@@ -27,16 +27,17 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
+import { SepoliaGuide } from "./sepolia-guide";
 import { GameHistory } from "./game-history";
 import { WalletControl } from "./wallet-control";
 import { useGame } from "./game-provider";
 import { useLuckWallet } from "./wallet-provider";
 import { Button } from "./ui/button";
-import { gameNetworkLabel, isLocalGame, transactionLink } from "@/lib/game-config";
+import { gameAddress, gameNetworkLabel, isLocalGame, transactionLink } from "@/lib/game-config";
 import { formatLuck, luckUnit } from "@/lib/game";
 import { payouts, roundStatus } from "@/lib/round";
 
-type View = "game" | "journal" | "history" | "rules";
+type View = "game" | "journal" | "history" | "rules" | "sepolia";
 const links = [
   { view: "game", href: "/", name: "Salle de jeu", icon: Gamepad2 },
   { view: "journal", href: "/journal", name: "Journal", icon: History },
@@ -283,7 +284,7 @@ function Balance() {
 }
 
 function Faucet() {
-  const { player, activity, availability, round, canClaim, faucetEmpty, execute } = useGame();
+  const { player, noGas, activity, availability, round, canClaim, faucetEmpty, execute } = useGame();
   const claim = activity?.action === "claim" ? activity : undefined;
   const message = claim?.message ?? (round.phase === "unavailable" ? "Faucet non raccordé." : availability) ?? (faucetEmpty
     ? "Le plafond de jetons a été atteint."
@@ -300,7 +301,14 @@ function Faucet() {
       </div>
       <p className="faucet-description">
         Réclame <strong>100 LUCK</strong> pour jouer avec ton wallet.
+        {!isLocalGame && " Les frais réseau se paient en ETH Sepolia."}
       </p>
+      {!isLocalGame && (
+        <Link href="/sepolia" className="gas-guide-link">
+          <Diamond size={15} aria-hidden="true" /> Obtenir des ETH Sepolia gratuits
+          <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      )}
       <Button
         className="faucet-button"
         disabled={!canClaim}
@@ -311,7 +319,7 @@ function Faucet() {
         Réclamer 100 LUCK
       </Button>
       <p id="faucet-status" className="fine" role="status">
-        {message}
+        {noGas ? "Solde de 0 ETH Sepolia. Suis le guide pour en obtenir." : message}
       </p>
     </section>
   );
@@ -484,7 +492,8 @@ function Rules() {
           ))}
         </div>
         <p className="rule-note">
-          Retour théorique de 97,6 % selon la table des gains. Chaque tirage est
+          Les LUCK V2 sont des crédits de test non transférables. Aucun achat ni retrait en argent réel. Chaque transaction nécessite des frais de réseau.
+          Les soldes et les parties de la V1 restent sur l’ancien contrat. Une réponse manquante peut bloquer la partie sans remboursement automatique. Retour théorique de 97,6 % selon la table des gains. Chaque tirage est
           individuel.
         </p>
       </section>
@@ -498,14 +507,16 @@ export function Arcade({ view }: { view: View }) {
       ? "Salle de jeu"
       : view === "journal"
         ? "Journal de session"
+        : view === "sepolia" ? "Obtenir des ETH Sepolia"
         : view === "history" ? "Historique des parties" : "Règles du jeu";
   const description =
     view === "game"
       ? isLocalGame
         ? "Démonstration sur Hardhat avec VRF simulé."
-        : "La roulette à multiplicateurs sur Ethereum Sepolia."
+        : "Roulette de démonstration sur Sepolia · Crédits V2 non transférables."
       : view === "journal"
         ? "Retrouve les actions observées depuis l’ouverture de cette session."
+        : view === "sepolia" ? "Les ETH de test couvrent les frais du réseau. Les LUCK servent uniquement à miser."
         : view === "history" ? "Retrouve les mises et les versements enregistrés par le contrat sur " + gameNetworkLabel + "."
         : "Les mises, les probabilités et les gains de Proof of Luck.";
   return (
@@ -547,6 +558,8 @@ export function Arcade({ view }: { view: View }) {
               <Odds />
             </div>
           </>
+        ) : view === "sepolia" ? (
+          <SepoliaGuide />
         ) : view === "journal" ? (
           <Journal full />
         ) : view === "history" ? (
@@ -559,10 +572,12 @@ export function Arcade({ view }: { view: View }) {
         <span>
           <Clover size={15} /> Proof of Luck
         </span>
-        <span>
-          Projet Alyra <span aria-hidden="true">·</span> LUCK fictif, sans
-          valeur réelle
-        </span>
+        {!isLocalGame && gameAddress && (
+          <a className="draw-link" href={"https://sepolia.etherscan.io/address/" + gameAddress} target="_blank" rel="noopener noreferrer">
+            Contrat V2 <ArrowUpRight size={13} />
+          </a>
+        )}
+        <span>Jeu de test sans achat ni retrait d’argent</span>
       </footer>
     </>
   );

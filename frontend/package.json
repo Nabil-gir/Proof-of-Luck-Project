@@ -24,20 +24,21 @@
     "@x402/svm": "2.32.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "ethers": "6.17.0",
+    "ethers": "6.18.0",
     "lucide-react": "0.577.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.1",
-    "viem": "2.58.8",
+    "viem": "2.58.15",
     "wagmi": "2.19.5"
   },
   "overrides": {
     "@walletconnect/utils@>=2.21.0 <2.21.10": "2.21.10",
     "valtio@1.13.2": {
       "use-sync-external-store": "1.7.0"
-    }
+    },
+    "es-toolkit@1.33.0": "1.54.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

@@ -19,7 +19,13 @@ function configuredAddress(value: string | undefined) {
     : undefined;
 }
 
-export const gameAddress = configuredAddress(process.env.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS);
+// La V1 reste sur Sepolia. Une ancienne variable de production ne doit pas la réactiver.
+const sepoliaV2 = "0x4066A273C3cebbfb2e66d565A11A70Bed67cf582";
+const address = process.env.NEXT_PUBLIC_PROOF_OF_LUCK_ADDRESS;
+const legacy = address?.toLowerCase() === "0x569c40de03c05d6b90bd53844efa1d6fd2b3ee77";
+export const gameAddress = configuredAddress(
+  !isLocalGame && (address === undefined || legacy) ? sepoliaV2 : address,
+);
 
 export function transactionLink(hash?: string) {
   if (isLocalGame || !hash || !/^0x[0-9a-f]{64}$/i.test(hash)) return undefined;

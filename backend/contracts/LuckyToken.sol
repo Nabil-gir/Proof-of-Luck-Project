@@ -15,13 +15,31 @@ contract LuckyToken is ERC20Capped {
     /// @notice Premier horodatage auquel l'adresse peut de nouveau réclamer.
     mapping(address account => uint256 timestamp) public nextClaimAt;
 
+    // V2 : les soldes sont des crédits de jeu liés à une adresse.
+    uint256 public constant GAME_VERSION = 2;
+    error NonTransferable();
+
+    // Les seules mutations de solde sont le mint, la mise et le règlement.
+    // Les fonctions internes OpenZeppelin restent disponibles pour le jeu.
+    function transfer(address, uint256) public pure override returns (bool) {
+        revert NonTransferable();
+    }
+
+    function transferFrom(address, address, uint256) public pure override returns (bool) {
+        revert NonTransferable();
+    }
+
+    function approve(address, uint256) public pure override returns (bool) {
+        revert NonTransferable();
+    }
+
     error ClaimTooEarly(uint256 nextClaimAt);
     error FaucetExhausted();
 
     event DailyClaimed(address indexed account, uint256 amount, uint256 nextClaimAt);
 
     /// @param reserveHolder Adresse qui reçoit la réserve initiale avant son transfert au jeu.
-    constructor(address reserveHolder) ERC20("LuckyToken", "LUCK") ERC20Capped(MAX_SUPPLY) {
+    constructor(address reserveHolder) ERC20("Proof of Luck V2", "LUCK") ERC20Capped(MAX_SUPPLY) {
         _mint(reserveHolder, INITIAL_RESERVE);
     }
 

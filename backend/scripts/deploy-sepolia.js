@@ -7,7 +7,7 @@ const detail = document.querySelector("#detail");
 const status = document.querySelector("#status");
 const proofs = document.querySelector("#proofs");
 const signingWallet = window.ethereum;
-const pendingKey = "proof-of-luck-signed-transaction";
+const pendingKey = "proof-of-luck-v2-signed-transaction";
 const labels = {
   subscription: "Abonnement VRF",
   fund: "Financement VRF",

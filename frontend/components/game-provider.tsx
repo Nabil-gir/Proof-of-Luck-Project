@@ -82,9 +82,10 @@ function useGameSession() {
           ? "Réserve libre insuffisante pour couvrir cette mise."
           : undefined
   );
-  const canPlay = ready && !pending && !busy && !playBlock;
+  const noGas = !isLocalGame && player?.gasBalance === 0n;
+  const canPlay = ready && !noGas && !pending && !busy && !playBlock;
   const canSelectStake = ready && !busy && !pending;
-  const canClaim = ready && !busy && !confirmedRequest && !faucetEmpty && player.timestamp >= player.nextClaimAt;
+  const canClaim = ready && !noGas && !busy && !confirmedRequest && !faucetEmpty && player.timestamp >= player.nextClaimAt;
 
   const availability = !contracts
     ? "Contrat de jeu non raccordé."
@@ -226,7 +227,7 @@ function useGameSession() {
     }
   }
   return {
-    player, availability, round, roundHash, progress, activity: currentActivity, canPlay, canClaim,
+    player, noGas, availability, round, roundHash, progress, activity: currentActivity, canPlay, canClaim,
     faucetEmpty, playBlock, options, selectedStake, canSelectStake,
     setStakeChoice, execute,
   } as const;

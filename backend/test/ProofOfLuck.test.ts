@@ -34,7 +34,7 @@ describe("ProofOfLuck", function () {
     }
 
     await expect(game.connect(alice).transferFrom(game, alice, 1n))
-      .to.be.revertedWithCustomError(game, "ERC20InsufficientAllowance");
+      .to.be.revertedWithCustomError(game, "NonTransferable");
     await game.connect(alice).claimDaily();
     expect(await game.balanceOf(alice)).to.equal(luck("100"));
     expect(await game.balanceOf(game)).to.equal(luck("100000000"));
@@ -79,14 +79,17 @@ describe("ProofOfLuck", function () {
     expect(await game.lastGameOf(alice)).to.equal(2n);
   });
 
-  it("exige 35 000 LUCK libres pour une mise de 1 000 et peut payer un wallet vidé par la mise", async function () {
+  it("exige 35 000 LUCK libres pour une mise de 1 000 avant de demander un tirage", async function () {
     const { game, vrf, players: [alice] } = await deployWithPlayers(luck("34999"));
     await expect(game.connect(alice).play(1000)).to.be.revertedWithCustomError(game, "InsufficientReserve")
       .withArgs(luck("35999"), luck("36000"));
     expect(await game.balanceOf(alice)).to.equal(luck("1000"));
     expect(await vrf.nextRequestId()).to.equal(1n);
 
-    await game.transfer(game, luck("1"));
+  });
+
+  it("règle exactement le maximum lorsque la réserve libre vaut 35 000 LUCK", async function () {
+    const { game, vrf, players: [alice] } = await deployWithPlayers(luck("35000"));
     await game.connect(alice).play(1000);
     expect(await game.balanceOf(alice)).to.equal(0n);
     expect(await game.balanceOf(game)).to.equal(luck("36000"));
@@ -124,9 +127,13 @@ describe("ProofOfLuck", function () {
     expect(await game.balanceOf(alice)).to.equal(luck("100"));
     expect(await game.reservedMaxPayouts()).to.equal(0n);
     await vrf.setRejectRequests(false);
-    await game.connect(alice).play(100);
-
     const vrfAddress = await vrf.getAddress();
+    await networkHelpers.setStorageAt(vrfAddress, 0n, 0n);
+    await expect(game.connect(alice).play(100)).to.be.revertedWithCustomError(game, "InvalidRequestId");
+    expect(await game.pendingGames()).to.equal(0n);
+    expect(await game.balanceOf(alice)).to.equal(luck("100"));
+    await networkHelpers.setStorageAt(vrfAddress, 0n, 1n);
+    await game.connect(alice).play(100);
     await networkHelpers.setStorageAt(vrfAddress, 0n, 1n);
     await expect(game.connect(bob).play(20)).to.be.revertedWithCustomError(game, "DuplicateRequest").withArgs(1n);
     expect(await game.balanceOf(bob)).to.equal(luck("100"));

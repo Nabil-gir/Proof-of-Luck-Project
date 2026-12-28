@@ -37,19 +37,8 @@ export async function readHistory(player: string, signal: AbortSignal) {
     const lastId: bigint = await game.lastGameOf(player, { blockTag: end });
     if (lastId === 0n) return { rows: [], end };
 
-    // Bloc du déploiement Sepolia référencé dans le README.
-    let start = 0;
-    if (!isLocalGame && gameAddress.toLowerCase() === "0x569c40de03c05d6b90bd53844efa1d6fd2b3ee77") {
-      start = 12_282_169;
-    } else if (!isLocalGame) {
-      let high = end;
-      while (start < high) {
-        signal.throwIfAborted();
-        const mid = Math.floor((start + high) / 2);
-        if (await provider.getCode(gameAddress, mid) === "0x") start = mid + 1;
-        else high = mid;
-      }
-    }
+    const start = Number(await game.deploymentBlock({ blockTag: end }));
+    if (!Number.isSafeInteger(start) || start < 0 || start > end) throw new Error("Bloc de déploiement invalide.");
 
     const events = ["GameRequested", "GameSettled"].map(name => game.getEvent(name).fragment.topicHash);
     const topics = [events, null, zeroPadValue(player, 32)];
