@@ -577,7 +577,7 @@ export function Arcade({ view }: { view: View }) {
             Contrat V2 <ArrowUpRight size={13} />
           </a>
         )}
-        <span>Jeu de test sans achat ni retrait d’argent</span>
+        <span>Projet Alyra <span aria-hidden="true">·</span> LUCK fictif, sans valeur réelle</span>
       </footer>
     </>
   );
